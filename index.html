@@ -135,7 +135,7 @@ h1{margin:0;font-size:clamp(48px,11vw,96px);line-height:.9;font-style:italic;fon
     <div class="modeBtns"><button id="startBtn" class="bigBtn">⚔ 対戦</button><button id="survivalBtn" class="bigBtn">★ 勝ち残り</button><button id="onlineBtn" class="bigBtn">🌐 オンライン</button></div>
     <div id="survBest">勝ち残り：ライフ3で何機倒せる？　10機ごとに★指揮官</div>
     <div class="meta">
-      <span id="playCount">👥 …</span>　<span id="buildMarker">SFX v2</span>　制作：ryuichi umeda　<a href="mailto:november11@muse.ai?subject=SHIKAKU%E3%81%AB%E3%81%A4%E3%81%84%E3%81%A6">✉️ お問い合わせ</a><br>
+      <span id="playCount">👥 …</span>　<span id="buildMarker">SFX v3</span>　制作：ryuichi umeda　<a href="mailto:november11@muse.ai?subject=SHIKAKU%E3%81%AB%E3%81%A4%E3%81%84%E3%81%A6">✉️ お問い合わせ</a><br>
       <a href="https://muse.ai" target="_blank" rel="noopener">Museを始める</a>　招待コード <code>QAKRNR</code>
       <button class="copyBtn" id="copyBtn" type="button">コピー</button>　Settings &gt; Redeem token（48時間以内）
     </div>
@@ -192,12 +192,14 @@ addEventListener('resize',resize);resize();
 /* ---------- audio ---------- */
 let AC=null,master=null,bgmGain=null,soundOn=storageGet('shikaku-sound')!=='0',bgmTimer=null,bgmStep=0,boostNoise=null,boostGain=null;
 let titleGain=null,battleGain=null,fxGain=null,echoSend=null,echoDelay=null,verbSend=null,distRhythm=null,distLead=null;
-let sfxGain=null,sfxDist=null,lastClangAt=-9,lastCrashAt=-9;const chargeVoices={player:null,enemy:null};
+let sfxGain=null,sfxDist=null,lastClangAt=-9,lastClangTickAt=-9,lastCrashAt=-9;const chargeVoices={player:null,enemy:null};
 let windowFocused=!(document.hasFocus&&!document.hasFocus()); // blur stops charge voices even while still visible
-/* SFX v2 level hierarchy + peak budget (coherent-sum upper bound at the
-   master input, pre-compressor; see tests/music.test.js estimator):
-   explosion ~.64 > clash ~.43 > thrust ~.30 > dash ~.27 ~ deploy ~.25 >
-   charge ~.19; battle BGM coherent bound ~.48 unducked (real incoherent
+/* SFX v3 (clash arc; v2 hierarchy/buses retained) + peak budget
+   (coherent-sum upper bound at the master input, pre-compressor; see
+   tests/music.test.js estimator):
+   explosion ~.64 > clash ~.41 (3 overlapping arcs ~.44) > thrust ~.30 >
+   dash ~.27 ~ deploy ~.25 > charge ~.19; battle BGM coherent bound
+   ~.46 unducked (real incoherent
    peak lower; ducking drops it to ~.14 under a clash). v2.1 pulled every
    bus back from the first v2 pass (master .78->.72, sfx 1.05->1.0, dist
    return .78->.72, battle .46->.44) and softened the saturation
@@ -284,7 +286,9 @@ function tone(freq,dur=.16,type='sine',vol=.12,slideTo=null,delay=0,bus=null,att
   o.type=type;o.frequency.setValueAtTime(freq,t);
   if(slideTo)o.frequency.exponentialRampToValueAtTime(Math.max(25,slideTo),t+dur);
   g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(vol,t+attack);g.gain.exponentialRampToValueAtTime(.0001,t+dur);
-  o.connect(g);g.connect(bus||master);o.start(t);o.stop(t+dur+.03);
+  o.connect(g);g.connect(bus||master);
+  o.onended=()=>{try{o.disconnect()}catch(e){}try{g.disconnect()}catch(e){}}; // no node residue
+  o.start(t);o.stop(t+dur+.03);
 }
 function noiseHit(dur=.18,vol=.18,freq=900,type='bandpass',delay=0,sweepTo=null,bus=null,attack=.008){
   if(!AC||!soundOn)return;if(AC.state!=='running'){tryResumeAudio();return}const t=AC.currentTime+delay,len=Math.max(1,AC.sampleRate*dur|0),buf=AC.createBuffer(1,len,AC.sampleRate),d=buf.getChannelData(0);
@@ -294,7 +298,9 @@ function noiseHit(dur=.18,vol=.18,freq=900,type='bandpass',delay=0,sweepTo=null,
   if(sweepTo)f.frequency.exponentialRampToValueAtTime(Math.max(35,sweepTo),t+dur);
   const g=AC.createGain();g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(vol,t+attack);
   g.gain.exponentialRampToValueAtTime(.0001,t+dur);
-  s.connect(f);f.connect(g);g.connect(bus||master);s.start(t);
+  s.connect(f);f.connect(g);g.connect(bus||master);
+  s.onended=()=>{try{s.disconnect()}catch(e){}try{f.disconnect()}catch(e){}try{g.disconnect()}catch(e){}};
+  s.start(t);
 }
 /* Duck the BGM under an impact: depth = gain floor, hold = seconds at the
    floor, recover = seconds back to 1. The curve is tracked in JS
@@ -388,32 +394,105 @@ const sThrustHit=()=>{sfxSeq.thrust++;const d=sfxDist||master;duckBgm(.42,.1,.55
   noiseHit(.18,.27,820,'lowpass',0,160,d);                          // hull pressure
   tone(110,.3,'sawtooth',.11,58,0,d);
   tone(523,.34,'triangle',.055,510,.01,d);tone(784,.24,'sine',.032,768,.015,d)};
-/* Blade-on-blade: the second-loudest event after the explosion. BGM ducks
-   hard and short (.30 for .13s) so the clash punches a hole in the guitar;
-   distorted mid-low noise pressure (audible on phone speakers) + grinding
-   scrape + spark spray + sustained near-constant-pitch metal partials.
-   No low sine/triangle drum drop. Cooldown stops touching blades becoming
-   a machine-gun, while sfxSeq still increments so online guests sync. */
+/* Blade-on-blade (SFX v3, original synthesis, no samples): the
+   second-loudest event after the explosion. Not a single metal "gakin":
+   a hard contact-pressure hit, then the blades keep pushing, so a
+   sustained electric arc is the main body for ~0.9s -- a low growl
+   (75/150/300Hz saw stack + low noise through the saturation bus, never
+   a round sine/triangle drum), mid-band scrape/discharge noise, a
+   capped 2.5kHz sizzle that grows into the second half, and an irregular
+   train of short discharge bursts (random timing/strength/frequency in
+   bounded slots). Sustained voices get jittered envelopes (fine,
+   irregular amplitude wobble) instead of smooth decays; metal partials
+   are demoted to a quiet residue. BGM duck unchanged (.30 for .13s).
+   Full-arc cooldown .30s + overlap attenuation while the previous arc
+   tail is still alive keeps repeated contact from stacking into
+   saturation; sfxSeq still increments so online guests sync strength +
+   timing. Gameplay judges a clash every .12s (state.clangCd), so a
+   suppressed full arc must NOT be silent -- the player/guest would see
+   knockback + sparks with no judgment sound. Inside the .30s window a
+   short contact tick (crack + pressure + quiet partial, own .10s
+   cooldown so direct spam cannot machine-gun it) marks the judged hit
+   without stacking another arc. */
 const sClang=(strength=1)=>{
   sfxSeq.clang++;sfxSeq.clangK=clamp(Number(strength)||1,.45,1.2);
   if(!AC||!soundOn)return;
   if(AC.state!=='running'){tryResumeAudio();return}
-  if(AC.currentTime-lastClangAt<.16)return;
+  const since=AC.currentTime-lastClangAt;
+  if(since<.3){
+    if(AC.currentTime-lastClangTickAt>=.1){
+      lastClangTickAt=AC.currentTime;
+      const k=sfxSeq.clangK*(reduced?.85:1),dist=sfxDist||master;
+      duckBgm(.42,.06,.4,.01); // shallower than full clash; never raises BGM
+      noiseHit(.04,.07*k,2300,'bandpass',0,850,dist);               // contact crack
+      noiseHit(.1,.16*k,540,'lowpass',0,150,dist);                 // contact pressure
+      tone(587,.16,'triangle',.02*k,571,0,dist);                    // quiet metal residue
+    }
+    return;
+  }
   lastClangAt=AC.currentTime;
-  const k=sfxSeq.clangK*(reduced?.85:1),det=1+(Math.random()-.5)*.05,dist=sfxDist||master;
+  const overlap=since<.95?.78+.22*(since-.3)/.65:1; // retrigger on a live tail: pull back
+  const k=sfxSeq.clangK*(reduced?.85:1)*overlap,det=1+(Math.random()-.5)*.03,dist=sfxDist||master;
+  const t0=AC.currentTime,sus=.8+.2*Math.min(k,1.15); // stronger clash = slightly longer arc
   duckBgm(.3,.13,.6,.015);
-  noiseHit(.055,.13*k,2400,'bandpass',0,900,dist);                  // contact crack
-  noiseHit(.12,.27*k,560,'lowpass',0,150,dist);                     // impact pressure (mid-low noise)
-  noiseHit(.18,.2*k,660,'bandpass',0,250,dist);                     // mid body slam
-  tone(96,.1,'sawtooth',.08*k,61,0,dist);                           // harmonic pressure edge
-  noiseHit(.36,.15*k,1180,'bandpass',0,380,dist);                   // metal grind / scrape
-  noiseHit(.24,.09*k,1780,'bandpass',.04,540,dist);                 // second scrape
-  noiseHit(.15,.045*k,2150,'bandpass',.02,720,dist);                // spark spray
-  tone(587*det,.52,'triangle',.07*k,571*det,0,dist);                // sustained metal partials
-  tone(743*det,.4,'triangle',.04*k,728*det,.006,dist);
-  tone(941*det,.38,'sine',.045*k,918*det,.008,dist);
-  tone(1367*det,.26,'sine',.025*k,1340*det,.012,dist);
-  tone(1743*det,.15,'sine',.012*k,1720*det,.016,dist);
+  /* Jittered sustained envelope: attack, then irregular steps (never
+     above vol, so the peak budget holds) decaying -- or, for the sizzle,
+     rising into the second half -- then a short exponential tail. */
+  const arcEnv=(g,vol,dur,attack,rise=false)=>{
+    g.gain.setValueAtTime(0,t0);
+    g.gain.linearRampToValueAtTime(vol*(rise?.5:1),t0+attack);
+    let t=t0+attack;
+    while(t<t0+dur-.09){
+      t=Math.min(t+.035+Math.random()*.055,t0+dur-.07);
+      const u=(t-t0)/dur,shape=rise?Math.min(1,.55+u*.75):1-u*.52;
+      g.gain.linearRampToValueAtTime(vol*shape*(.58+Math.random()*.42),t);
+    }
+    g.gain.exponentialRampToValueAtTime(.0001,t0+dur);
+  };
+  const arcOsc=(freq,dur,vol)=>{
+    const o=AC.createOscillator(),g=AC.createGain();
+    o.type='sawtooth';o.frequency.setValueAtTime(freq,t0);
+    o.frequency.exponentialRampToValueAtTime(freq*.92,t0+dur); // growl sags as blades push
+    arcEnv(g,vol,dur,.006);
+    o.connect(g);g.connect(dist);
+    o.onended=()=>{try{o.disconnect()}catch(e){}try{g.disconnect()}catch(e){}};
+    o.start(t0);o.stop(t0+dur+.03);
+  };
+  const arcNoise=(dur,vol,freq,type,sweep,attack,rise=false)=>{
+    const len=Math.max(1,AC.sampleRate*dur|0),buf=AC.createBuffer(1,len,AC.sampleRate),d=buf.getChannelData(0);
+    for(let i=0;i<len;i++)d[i]=Math.random()*2-1;
+    const s=AC.createBufferSource();s.buffer=buf;
+    const f=AC.createBiquadFilter();f.type=type;f.Q.value=.6;
+    f.frequency.setValueAtTime(freq,t0);
+    f.frequency.exponentialRampToValueAtTime(sweep,t0+dur);
+    const g=AC.createGain();arcEnv(g,vol,dur,attack,rise);
+    s.connect(f);f.connect(g);g.connect(dist);
+    s.onended=()=>{try{s.disconnect()}catch(e){}try{f.disconnect()}catch(e){}try{g.disconnect()}catch(e){}};
+    s.start(t0);
+  };
+  // contact instant: crack + pressure (stronger than v2, still budgeted)
+  noiseHit(.045,.11*k,2300,'bandpass',0,850,dist);                  // contact crack
+  noiseHit(.15,.3*k,540,'lowpass',0,135,dist);                      // impact pressure (mid-low noise)
+  noiseHit(.22,.17*k,700,'bandpass',0,240,dist);                    // mid body slam
+  // sustained arc body: low growl stack + rumble/scrape/sizzle noise
+  arcOsc(75*det,.9*sus,.07*k);                                      // growl fundamental (saw, not sine)
+  arcOsc(150*det,.84*sus,.048*k);                                   // growl octave
+  arcOsc(300*det,.72*sus,.026*k);                                   // growl 2nd octave
+  arcNoise(.88*sus,.055*k,260,'lowpass',120,.025);                  // low discharge rumble
+  arcNoise(.88*sus,.07*k,1150,'bandpass',640,.035);                 // mid scrape / arc noise
+  arcNoise(.92*sus,.03*k,2550,'bandpass',1750,.12,true);            // sizzle, grows late, top capped
+  // irregular discharge bursts: one per bounded slot, random offset,
+  // strength (mostly small, occasionally a snap), pitch and length
+  for(let bt=.03;bt<.82*sus;bt+=.065){
+    const bf=750+Math.random()*1850;                                 // 750-2600Hz, nothing piercing
+    noiseHit(.012+Math.random()*.03,
+      (.018+Math.pow(Math.random(),1.6)*.082)*k*(1-bt*.35),
+      bf,'bandpass',bt+Math.random()*.04,bf*(.38+Math.random()*.27),dist,.0015);
+  }
+  // metal residue only: quiet, short, no bright bell stack
+  tone(587*det,.46,'triangle',.03*k,571*det,0,dist);
+  tone(941*det,.34,'sine',.018*k,918*det,.006,dist);
+  tone(1367*det,.22,'sine',.01*k,1340*det,.01,dist);
 };
 const sHit=received=>{const d=sfxDist||master;duckBgm(received?.45:.55,.09,.5,.02);
   if(received){noiseHit(.28,.19,460,'lowpass',0,120,d);
