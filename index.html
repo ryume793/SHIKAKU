@@ -4,6 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#030712">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="SHIKAKU">
 <title>SHIKAKU｜高機動宇宙戦闘兵器SHIKAKU</title>
 <meta name="description" content="四角い高機動宇宙戦闘兵器SHIKAKU。ブーストだけで加速・方向転換・ブレーキし、機体の約3倍のビームサーベルで戦う宇宙アクション。">
 <style>
@@ -23,7 +27,7 @@ button{font:inherit;color:inherit}
 #enemyHp{margin-left:auto;background:linear-gradient(90deg,#fecaca,#ef4444,#991b1b)}
 #score{min-width:118px;text-align:center;font-weight:1000;font-size:22px;letter-spacing:.08em;text-shadow:0 2px 10px #000}
 #timer{font-size:12px;color:#bfdbfe;letter-spacing:.15em}
-#soundBtn{pointer-events:auto;width:42px;height:42px;border-radius:50%;border:1px solid rgba(255,255,255,.35);background:rgba(2,6,23,.62);backdrop-filter:blur(5px);font-size:19px}
+#soundBtn,#fullscreenHudBtn{pointer-events:auto;width:42px;height:42px;border-radius:50%;border:1px solid rgba(255,255,255,.35);background:rgba(2,6,23,.62);backdrop-filter:blur(5px);font-size:19px}
 /* touch controls */
 .stickBase,.stickNub{position:fixed;z-index:6;border-radius:50%;pointer-events:none;opacity:0;transform:translate(-50%,-50%)}
 .stickBase{width:132px;height:132px;border:2px solid rgba(165,243,252,.55);background:radial-gradient(circle,transparent 0 34%,rgba(8,145,178,.16) 35% 68%,rgba(8,145,178,.05) 69%);box-shadow:0 0 24px rgba(34,211,238,.22) inset}
@@ -91,6 +95,10 @@ h1{margin:0;font-size:clamp(48px,11vw,96px);line-height:.9;font-style:italic;fon
 #inviteLink{width:min(620px,88vw);font-size:11px;letter-spacing:0}
 @media (max-height:430px){.onlineBox{gap:7px}.onlineBox input{padding:7px 12px}.onlineBtn{padding:7px 16px}#onlineStatus{font-size:12px;min-height:18px}}
 #survBest{margin-top:7px;color:#fde68a;font-weight:900;font-size:13px;letter-spacing:.08em}
+#fullscreenRow{margin-top:8px;display:flex;justify-content:center;align-items:center;gap:10px;flex-wrap:wrap}
+#fullscreenBtn{border:1px solid rgba(165,243,252,.55);border-radius:999px;background:rgba(8,47,73,.72);padding:8px 18px;font-weight:1000;cursor:pointer}
+#fullscreenBtn:active{transform:scale(.96)}
+#fullscreenHint{color:#bae6fd;font-size:12px;font-weight:850;line-height:1.45}
 .meta{margin-top:11px;font-size:11px;line-height:1.65;color:#cbd5e1}
 .meta a{color:#fde68a;font-weight:800}
 .meta code{font-size:12px;letter-spacing:2px;color:#fff}
@@ -99,9 +107,11 @@ h1{margin:0;font-size:clamp(48px,11vw,96px);line-height:.9;font-style:italic;fon
 #resultTitle{font-size:clamp(46px,10vw,88px)}
 #rotate{position:fixed;z-index:20;inset:0;display:none;align-items:center;justify-content:center;text-align:center;background:rgba(2,6,23,.9);font-size:54px}
 #rotate small{display:block;font-size:16px;font-weight:900;letter-spacing:.2em;margin-top:8px}
+#rotateFullscreenBtn{margin-top:22px;border:1px solid rgba(165,243,252,.65);border-radius:999px;background:rgba(8,47,73,.85);padding:13px 28px;font-size:19px;font-weight:1000}
+#rotateFullscreenHint{display:block;margin-top:12px;font-size:13px;font-weight:850;color:#bae6fd;line-height:1.5;padding:0 24px}
 @media (max-width:760px){#guide{bottom:auto;top:calc(env(safe-area-inset-top,0px) + 58px);font-size:11px;gap:9px;padding:5px 10px}.stickBase{width:116px;height:116px}.stickNub{width:50px;height:50px}}
 @media (orientation:portrait){#rotate{display:flex}}
-@media (max-height:430px){.modeBtns .bigBtn{padding:9px 24px}#survBest{margin-top:4px;font-size:12px}.diff{margin:5px 0 8px}.panel{padding:8px 18px}.tag{display:none}.how{margin:6px 0}.meta{margin-top:6px;line-height:1.45}h1{font-size:clamp(42px,13vh,72px)}.bigBtn{padding:10px 34px}}
+@media (max-height:430px){.how span{padding:4px 8px;font-size:11px}.diff button{padding:5px 12px}.sub{margin:2px 0}.modeBtns .bigBtn{padding:9px 24px}#survBest{margin-top:4px;font-size:12px}#fullscreenRow{margin-top:4px;gap:7px}#fullscreenBtn{padding:5px 14px;font-size:13px}#fullscreenHint{font-size:11px}.diff{margin:5px 0 8px}.panel{padding:8px 18px}.tag{display:none}.how{margin:6px 0}.meta{margin-top:6px;line-height:1.45}h1{font-size:clamp(42px,13vh,72px)}.bigBtn{padding:10px 34px}}
 @media (prefers-reduced-motion:reduce){#guide .arr{animation:none}#toast.show{animation:none;opacity:1}}
 </style>
 </head>
@@ -112,6 +122,7 @@ h1{margin:0;font-size:clamp(48px,11vw,96px);line-height:.9;font-style:italic;fon
   <div class="hpWrap"><div class="hpLabel" id="playerHpLabel">◆◆◆</div><div class="hpBar"><div id="playerHp" class="hpFill"></div></div></div>
   <div id="score">0–0<div id="timer">99</div></div>
   <div class="hpWrap enemy"><div class="hpLabel" id="enemyHpLabel">◆◆◆</div><div class="hpBar"><div id="enemyHp" class="hpFill"></div></div></div>
+  <button id="fullscreenHudBtn" aria-label="fullscreen">⛶</button>
   <button id="soundBtn" aria-label="sound on off">🔊</button>
 </div>
 <div id="toast"></div>
@@ -134,8 +145,9 @@ h1{margin:0;font-size:clamp(48px,11vw,96px);line-height:.9;font-style:italic;fon
     </div>
     <div class="modeBtns"><button id="startBtn" class="bigBtn">⚔ 対戦</button><button id="survivalBtn" class="bigBtn">★ 勝ち残り</button><button id="onlineBtn" class="bigBtn">🌐 オンライン</button></div>
     <div id="survBest">勝ち残り：ライフ3で何機倒せる？　10機ごとに★指揮官</div>
+    <div id="fullscreenRow"><button id="fullscreenBtn" type="button">⛶ 全画面</button><span id="fullscreenHint" class="hidden">Safariの共有 → ホーム画面に追加 → アイコンから開くと全画面に近い表示になります</span></div>
     <div class="meta">
-      <span id="playCount">👥 …</span>　<span id="buildMarker">SFX v3</span>　制作：ryuichi umeda　<a href="mailto:november11@muse.ai?subject=SHIKAKU%E3%81%AB%E3%81%A4%E3%81%84%E3%81%A6">✉️ お問い合わせ</a><br>
+      <span id="playCount">👥 …</span>　<span id="buildMarker">SFX v3.1</span>　制作：ryuichi umeda　<a href="mailto:november11@muse.ai?subject=SHIKAKU%E3%81%AB%E3%81%A4%E3%81%84%E3%81%A6">✉️ お問い合わせ</a><br>
       <a href="https://muse.ai" target="_blank" rel="noopener">Museを始める</a>　招待コード <code>QAKRNR</code>
       <button class="copyBtn" id="copyBtn" type="button">コピー</button>　Settings &gt; Redeem token（48時間以内）
     </div>
@@ -166,7 +178,7 @@ h1{margin:0;font-size:clamp(48px,11vw,96px);line-height:.9;font-style:italic;fon
     </div>
   </div>
 </section>
-<div id="rotate"><div>↻<small>横持ちで出撃</small></div></div>
+<div id="rotate"><div>↻<small>横持ちで出撃</small><button id="rotateFullscreenBtn" type="button">⛶ 全画面</button><span id="rotateFullscreenHint" class="hidden">Safariの共有 → ホーム画面に追加 → アイコンから開くと全画面に近い表示になります</span></div></div>
 
 <script>
 'use strict';
@@ -194,8 +206,17 @@ let AC=null,master=null,bgmGain=null,soundOn=storageGet('shikaku-sound')!=='0',b
 let titleGain=null,battleGain=null,fxGain=null,echoSend=null,echoDelay=null,verbSend=null,distRhythm=null,distLead=null;
 let sfxGain=null,sfxDist=null,lastClangAt=-9,lastClangTickAt=-9,lastCrashAt=-9;const chargeVoices={player:null,enemy:null};
 let windowFocused=!(document.hasFocus&&!document.hasFocus()); // blur stops charge voices even while still visible
-/* SFX v3 (clash arc; v2 hierarchy/buses retained) + peak budget
-   (coherent-sum upper bound at the master input, pre-compressor; see
+/* SFX v3.1 (clash arc; v2 hierarchy/buses retained) + peak budget.
+   Title/opening music is deliberately pulled well under battle level:
+   titleGain was effectively 1.0 while battle is .44. The coherent
+   peak (~.27 at master) never reached the -3dB limiter; the slight
+   clipping feel was the loop-2 march onset stack (tom+kick+low saw
+   bass+lead+arp on one onset) overloading phone speakers, plus
+   default-Q filter resonance. Title bus .66 (-3.6dB), smaller title
+   echo/reverb sends, softer march drums/bass/pad-saw and Q=.5 music
+   low-passes keep the arrangement intact with real headroom; see the
+   title peak estimate in tests/music.test.js.
+   (Coherent-sum upper bound at the master input, pre-compressor; see
    tests/music.test.js estimator):
    explosion ~.64 > clash ~.41 (3 overlapping arcs ~.44) > thrust ~.30 >
    dash ~.27 ~ deploy ~.25 > charge ~.19; battle BGM coherent bound
@@ -210,8 +231,8 @@ let windowFocused=!(document.hasFocus&&!document.hasFocus()); // blur stops char
    .12s release): budgeted peaks pass untouched (a lower threshold would
    squash explosion and clash to the same level), only stacked-event
    overs are caught, so no pumping under BGM. */
-const AUDIO_LEVELS={master:.72,sfx:1,sfxDistOut:.72,sfxDistK:1.35,battle:.44,title:1,
-  compThreshold:-3,compKnee:4,compRatio:12,compAttack:.001,compRelease:.12};
+const AUDIO_LEVELS={master:.72,sfx:1,sfxDistOut:.72,sfxDistK:1.35,battle:.44,title:.66,
+  compThreshold:-3,compKnee:6,compRatio:12,compAttack:.004,compRelease:.2};
 let lastDuck={depth:1,hold:0,recover:0,attack:0,at:-9,from:1};
 const getAudioLevels=()=>({...AUDIO_LEVELS,
   duck:{...lastDuck,level:duckLevelAt(AC?AC.currentTime:0)}});
@@ -253,7 +274,7 @@ function audioInit(){
     battleGain=AC.createGain();battleGain.gain.value=0;battleGain.connect(bgmGain);
     fxGain=AC.createGain();fxGain.gain.value=0;fxGain.connect(bgmGain);
     echoSend=AC.createGain();echoDelay=AC.createDelay(1);echoDelay.delayTime.value=.308;
-    const echoFb=AC.createGain();echoFb.gain.value=.30;
+    const echoFb=AC.createGain();echoFb.gain.value=.22;
     const echoLp=AC.createBiquadFilter();echoLp.type='lowpass';echoLp.frequency.value=2400;
     const echoOut=AC.createGain();echoOut.gain.value=.5;
     echoSend.connect(echoDelay);echoDelay.connect(echoLp);echoLp.connect(echoFb);echoFb.connect(echoDelay);
@@ -717,7 +738,7 @@ function mTone(freq,t,dur,type,vol,slideTo,bus,attack,cutoff,detune){
   if(slideTo)o.frequency.exponentialRampToValueAtTime(Math.max(25,slideTo),t+dur);
   g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(vol,t+(attack||.012));
   g.gain.exponentialRampToValueAtTime(.0001,t+dur);
-  if(cutoff){const f=AC.createBiquadFilter();f.type='lowpass';f.frequency.value=cutoff;
+  if(cutoff){const f=AC.createBiquadFilter();f.type='lowpass';f.frequency.value=cutoff;f.Q.value=.5; // no default-Q resonance peak
     o.connect(f);f.connect(g)}else o.connect(g);
   g.connect(bus);o.start(t);o.stop(t+dur+.05);
 }
@@ -750,7 +771,7 @@ function ksBuffer(freq){
 function guitar(freq,t,vol,kind,bus,durOverride){
   if(!AC)return;
   const P={chug:{cut:1500,dur:.17,dest:distRhythm},chord:{cut:2600,dur:.55,dest:distRhythm},
-    lead:{cut:3600,dur:.62,dest:distLead,echo:.5,verb:.22},clean:{cut:3400,dur:.75,dest:bus,verb:.35}}[kind];
+    lead:{cut:3600,dur:.62,dest:distLead,echo:.5,verb:.22},clean:{cut:3400,dur:.75,dest:bus,verb:.22}}[kind];
   const dur=durOverride||P.dur,src=AC.createBufferSource();src.buffer=ksBuffer(freq);
   const f=AC.createBiquadFilter();f.type='lowpass';f.frequency.value=P.cut;f.Q.value=.4;
   const g=AC.createGain();g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(vol,t+.004);
@@ -768,12 +789,12 @@ function powerChord(rootFreq,t,vol,kind,bus,dur){
 }
 function mLead(freq,t,dur,vol,bus){ // soft title lead: triangle + octave + vibrato
   if(!AC)return;const g=AC.createGain(),f=AC.createBiquadFilter();
-  f.type='lowpass';f.frequency.value=2600;
+  f.type='lowpass';f.frequency.value=2600;f.Q.value=.5;
   g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(vol,t+.03);
   g.gain.setValueAtTime(vol*.8,t+dur*.55);g.gain.exponentialRampToValueAtTime(.0001,t+dur);
   f.connect(g);g.connect(bus);
-  if(echoSend){const eg=AC.createGain();eg.gain.value=.45;g.connect(eg);eg.connect(echoSend)}
-  if(verbSend){const vg=AC.createGain();vg.gain.value=.3;g.connect(vg);vg.connect(verbSend)}
+  if(echoSend){const eg=AC.createGain();eg.gain.value=.28;g.connect(eg);eg.connect(echoSend)}
+  if(verbSend){const vg=AC.createGain();vg.gain.value=.18;g.connect(vg);vg.connect(verbSend)}
   [[freq,'triangle',1],[freq*2,'sine',.32]].forEach(([fr,ty,k])=>{
     const o=AC.createOscillator();o.type=ty;o.frequency.value=fr;
     const og=AC.createGain();og.gain.value=k;o.connect(og);og.connect(f);
@@ -810,11 +831,11 @@ function scheduleTitleStep(step,t){
   if(i===0){
     chord.forEach(f=>{ // pad: triangle only >=200Hz, saw carries the root
       if(f>=200)mTone(f,t,1.95,'triangle',.026*dyn,null,titleGain,.45,1800);
-      mTone(f,t,1.95,'sawtooth',(f<200?.011:.007)*dyn,null,titleGain,.5,1150,6)});
+      mTone(f,t,1.95,'sawtooth',(f<200?.008:.005)*dyn,null,titleGain,.5,1150,6)});
     // original bass line, re-voiced: picked saw + square octave, no sine sub
-    mTone(chord[0]/2,t,.85,'sawtooth',.045*dyn,null,titleGain,.012,480);
-    mTone(chord[0],t,.7,'square',.018*dyn,null,titleGain,.012,700);
-    if(loop===2)mTom(t,chord[0]*.75,.11,titleGain);            // timpani lift (noise/metal)
+    mTone(chord[0]/2,t,.85,'sawtooth',.036*dyn,null,titleGain,.012,480);
+    mTone(chord[0],t,.7,'square',.013*dyn,null,titleGain,.012,700);
+    if(loop===2)mTom(t,chord[0]*.75,.08,titleGain);            // timpani lift (noise/metal)
   }
   if(i===2)mTone(chord[0]*.75,t,.55,'sawtooth',.032*dyn,null,titleGain,.01,560);
   if(i===3&&loop>=2)mTone(chord[0]/2,t,.42,'sawtooth',.028*dyn,null,titleGain,.01,480);
@@ -829,8 +850,8 @@ function scheduleTitleStep(step,t){
   }
   if(loop===1)mNoise(t,.05,.013,8200,'highpass',null,titleGain,.01); // shaker
   if(loop===2){ // gentle march under the third loop only
-    if(i===0||i===2)mKick(t,.11,titleGain);
-    if(i===1||i===3)mNoise(t,.09,.026,2200,'bandpass',null,titleGain,.01,.3);
+    if(i===0||i===2)mKick(t,.08,titleGain);
+    if(i===1||i===3)mNoise(t,.09,.026,2200,'bandpass',null,titleGain,.01,.18);
     mNoise(t,.05,.014,8200,'highpass',null,titleGain,.01);
     mNoise(t+TITLE_STEP/2,.05,.01,8200,'highpass',null,titleGain,.01);
   }
@@ -899,7 +920,8 @@ function bgmSchedule(){
 }
 function fadeGain(node,target,dur){
   if(!AC||!node)return;const t=AC.currentTime;
-  node.gain.cancelScheduledValues(t);node.gain.setValueAtTime(node.gain.value,t);
+  if(node.gain.cancelAndHoldAtTime)node.gain.cancelAndHoldAtTime(t);
+  else{node.gain.cancelScheduledValues(t);node.gain.setValueAtTime(node.gain.value,t)}
   node.gain.linearRampToValueAtTime(target,t+dur);
 }
 function bgmStart(mode){
@@ -912,7 +934,7 @@ function bgmStart(mode){
   if(bgmPlaying===mode&&bgmTimer)return; // already grooving: keep the bar going
   if(bgmTimer){clearInterval(bgmTimer);bgmTimer=null}
   if(prevMode!==mode)bgmStep=0; // pause/resume of the same theme keeps its place
-  fadeGain(titleGain,mode==='title'?1:0,mode==='title'?1.1:.3);
+  fadeGain(titleGain,mode==='title'?AUDIO_LEVELS.title:0,mode==='title'?1.1:.3);
   fadeGain(battleGain,mode==='battle'?AUDIO_LEVELS.battle:0,mode==='battle'?.18:.45);
   fadeGain(fxGain,1,.4);
   if(echoDelay)echoDelay.delayTime.setTargetAtTime(mode==='title'?.42:.308,AC.currentTime,.05);
@@ -947,9 +969,10 @@ function bgmResume(){
     :['ready','fight','roundEnd'].includes(state.mode);
   if(ok){audioInit();bgmStart(bgmMode)}
 }
-/* Browsers forbid audio before a gesture, and tapping the title background
-   starts a match, so title music begins on the first non-start tap
-   (difficulty / online lobby / name field) or when returning to the title. */
+/* Browsers forbid audio before a gesture, so title music begins on the
+   first title tap (background, difficulty, fullscreen, online lobby,
+   name field) or when returning to the title. Background taps never
+   start a match; only the mode buttons do. */
 document.addEventListener('pointerdown',e=>{
   if(document.hidden||state.mode!=='title'||bgmPlaying==='title')return;
   const t=e.target;
@@ -957,8 +980,9 @@ document.addEventListener('pointerdown',e=>{
      !t.closest('#startBtn,#survivalBtn')){audioInit();bgmTitle()}
 });
 addEventListener('keydown',e=>{
-  if(!document.hidden&&state.mode==='title'&&e.key!=='Enter'&&bgmPlaying!=='title'){
-    audioInit();bgmTitle()}
+  if(document.hidden||state.mode!=='title'||bgmPlaying==='title')return;
+  if(e.target&&e.target.closest&&e.target.closest('#startBtn,#survivalBtn'))return;
+  audioInit();bgmTitle();
 });
 function updateSoundBtn(){$('soundBtn').textContent=soundOn?'🔊':'🔇'}
 $('soundBtn').addEventListener('pointerdown',e=>{e.stopPropagation();audioInit();
@@ -1135,8 +1159,21 @@ try{colonyTex=buildColonyTexture()}catch(e){colonyTex=null}
 
 const input={stickId:null,stickOx:0,stickOy:0,stickX:0,stickY:0,stickMag:0,stickWasOut:false,brakeAssist:false,
  aimId:null,aimOx:0,aimOy:0,aimX:0,aimY:0,aimMag:0,aimT:0,aimWasOut:false,queuedSlash:null,keys:{},chargeKey:false,releaseBrake:false,chargeNeedsRegrab:false};
-function toast(txt){const t=$('toast');t.textContent=txt;t.classList.remove('show');void t.offsetWidth;t.classList.add('show')}
-function hideToast(){const t=$('toast');t.classList.remove('show');t.textContent=''}
+let toastTimer=null,toastSeq=0;
+function toast(txt){
+  const t=$('toast'),seq=++toastSeq;
+  if(toastTimer){clearTimeout(toastTimer);toastTimer=null}
+  t.textContent=txt;t.classList.remove('show');void t.offsetWidth;t.classList.add('show');
+  /* Do not rely on the CSS animation alone: with prefers-reduced-motion
+     the animation is disabled and opacity stays 1, which left GO! on
+     screen. A timer always clears the signal, in every mode. */
+  toastTimer=setTimeout(()=>{if(seq===toastSeq)hideToast()},820);
+}
+function hideToast(){
+  toastSeq++;
+  if(toastTimer){clearTimeout(toastTimer);toastTimer=null}
+  const t=$('toast');t.classList.remove('show');t.textContent='';
+}
 function showHud(on){['hud','boostMeter'].forEach(id=>$(id).classList.toggle('hidden',!on));$('guide').classList.toggle('hidden',!on||state.guideT<=0);if(!on){hideToast();hideStick();hideAim();input.brakeAssist=false;$('brakeAssist').classList.remove('on')}}
 function resetShips(){
   input.releaseBrake=false;input.brakeAssist=false;input.queuedSlash=null;
@@ -1210,7 +1247,7 @@ function startRound(first=false){
   resetShips();state.endReason='';state.mode='ready';state.readyT=first?1.05:.85;showHud(true);bgmStart();sReady();toast(state.round>1?'ROUND '+state.round:'READY');
 }
 function endRound(winner,reason=''){
-  if(state.mode==='result'||state.mode==='roundEnd')return;state.endReason=reason;
+  if(state.mode==='result'||state.mode==='roundEnd')return;state.endReason=reason;hideToast();
   input.releaseBrake=false;input.brakeAssist=false;input.queuedSlash=null;$('brakeAssist').classList.remove('on');
   [state.player,state.enemy].forEach(x=>{x.braking=false;cancelStopTurn(x);if(x.hp<=0)x.thrustMag=0});
   if(winner<0){ // double KO blows up; a TIME UP tie does not
@@ -1254,10 +1291,106 @@ $('diff').addEventListener('click',e=>{
 $('startBtn').addEventListener('click',()=>{sUi();if(NET)netLeave(false);startMatch()});
 $('survivalBtn').addEventListener('click',()=>{sUi();if(NET)netLeave(false);startSurvival()});
 updateSurvBest();
-$('title').addEventListener('pointerdown',e=>{if(!$('onlinePanel').classList.contains('hidden'))return;if(!e.target.closest('button,a,input')){audioInit();sUi();if(NET)netLeave(false);startMatch()}});
+$('title').addEventListener('pointerdown',e=>{
+  if(!$('onlinePanel').classList.contains('hidden'))return;
+  if(!e.target.closest('button,a,input')){audioInit();bgmTitle()} // background tap: unlock audio + title music only, never start
+});
 $('rematchBtn').addEventListener('click',()=>{sUi();if(gameMode==='online')netRematch();else if(gameMode==='survival')startSurvival();else startMatch()});
 $('titleBtn').addEventListener('click',()=>{if(gameMode==='online')netLeave(true);gameMode='versus';state.mode='title';bgmTitle();$('result').classList.add('hidden');$('title').classList.remove('hidden');showHud(false);resetShips();updateSurvBest()});
 $('copyBtn').addEventListener('click',async e=>{try{await navigator.clipboard.writeText('QAKRNR');e.currentTarget.textContent='コピー済み'}catch(err){}});
+/* Fullscreen: Android Chrome / PC / iPad Safari can fullscreen the page
+   from a user tap (requestFullscreen). iPhone Safari cannot fullscreen
+   page/canvas content at all (only <video>), so there the honest route
+   is Add to Home Screen and launching from the icon (standalone, via
+   the apple-mobile-web-app-capable meta above). The button therefore
+   either toggles real fullscreen or shows that guide; it never fakes it. */
+function isStandaloneDisplay(){
+  try{return matchMedia('(display-mode: standalone)').matches||navigator.standalone===true}
+  catch(e){return false}
+}
+function fullscreenSupported(){
+  const el=document.documentElement;
+  return !!(el&&(document.fullscreenEnabled||document.webkitFullscreenEnabled)&&
+    (el.requestFullscreen||el.webkitRequestFullscreen));
+}
+function isFullscreen(){return !!(document.fullscreenElement||document.webkitFullscreenElement)}
+let fullscreenBusy=false,fullscreenMsg='';
+const FULLSCREEN_GUIDE='Safariの共有 → ホーム画面に追加 → アイコンから開くと全画面に近い表示になります';
+function updateFullscreenBtn(){
+  const btn=$('fullscreenBtn'),hint=$('fullscreenHint'),row=$('fullscreenRow'),hudBtn=$('fullscreenHudBtn');
+  const rotBtn=$('rotateFullscreenBtn'),rotHint=$('rotateFullscreenHint');
+  if(!btn||!hint||!row)return;
+  if(isStandaloneDisplay()){
+    row.classList.add('hidden');
+    if(hudBtn)hudBtn.classList.add('hidden');
+    if(rotBtn)rotBtn.classList.add('hidden');
+    if(rotHint)rotHint.classList.add('hidden');
+    return;
+  }
+  row.classList.remove('hidden');
+  if(fullscreenSupported()){
+    btn.textContent=isFullscreen()?'⛶ 全画面を終了':'⛶ 全画面';
+    hint.textContent=fullscreenMsg;
+    hint.classList.toggle('hidden',!fullscreenMsg);
+    if(hudBtn){hudBtn.classList.remove('hidden');hudBtn.textContent=isFullscreen()?'✕':'⛶'}
+    if(rotBtn){rotBtn.classList.remove('hidden');rotBtn.textContent=isFullscreen()?'⛶ 全画面を終了':'⛶ 全画面にして横向き'}
+    if(rotHint){rotHint.textContent=fullscreenMsg;rotHint.classList.toggle('hidden',!fullscreenMsg)}
+  }else{
+    btn.textContent='⌂ ホーム画面で全画面';
+    hint.textContent=FULLSCREEN_GUIDE;
+    hint.classList.remove('hidden');
+    if(hudBtn)hudBtn.classList.add('hidden'); // no dead button during battle
+    if(rotBtn){rotBtn.classList.remove('hidden');rotBtn.textContent='⌂ ホーム画面で全画面'}
+    if(rotHint){rotHint.textContent=FULLSCREEN_GUIDE;rotHint.classList.remove('hidden')}
+  }
+}
+function fullscreenFailed(){
+  fullscreenMsg='全画面にできませんでした。ブラウザのメニューから試してね';
+  updateFullscreenBtn();
+  netBanner(fullscreenMsg);
+  setTimeout(()=>{if(fullscreenMsg)netBanner('')},2600);
+}
+async function toggleFullscreen(){
+  if(fullscreenBusy)return;
+  audioInit();if(state.mode==='title')bgmTitle();
+  if(isStandaloneDisplay())return;
+  if(!fullscreenSupported()){
+    const hint=$('fullscreenHint');hint.textContent='👉 '+FULLSCREEN_GUIDE;hint.classList.remove('hidden');
+    const rotHint=$('rotateFullscreenHint');if(rotHint){rotHint.textContent='👉 '+FULLSCREEN_GUIDE;rotHint.classList.remove('hidden')}
+    return;
+  }
+  fullscreenBusy=true;
+  try{
+    if(isFullscreen()){
+      if(document.exitFullscreen)await document.exitFullscreen();
+      else if(document.webkitExitFullscreen)document.webkitExitFullscreen();
+      try{if(window.screen&&screen.orientation&&screen.orientation.unlock)
+        screen.orientation.unlock()}catch(e){}
+    }else{
+      const el=document.documentElement;
+      if(el.requestFullscreen){
+        try{await el.requestFullscreen({navigationUI:'hide'})}
+        catch(e){await el.requestFullscreen()}
+      }else if(el.webkitRequestFullscreen){
+        el.webkitRequestFullscreen();
+        setTimeout(()=>{if(!isFullscreen())fullscreenFailed()},700);
+      }
+      try{if(window.screen&&screen.orientation&&screen.orientation.lock)
+        await screen.orientation.lock('landscape')}catch(e){}
+    }
+    fullscreenMsg='';
+    if(['fight','ready','roundEnd'].includes(state.mode))clearInput();
+  }catch(e){fullscreenFailed()}
+  fullscreenBusy=false;
+  updateFullscreenBtn();resize();
+}
+$('fullscreenBtn').addEventListener('click',toggleFullscreen);
+$('fullscreenHudBtn').addEventListener('pointerdown',e=>e.stopPropagation());
+$('fullscreenHudBtn').addEventListener('click',toggleFullscreen);
+$('rotateFullscreenBtn').addEventListener('click',toggleFullscreen);
+document.addEventListener('fullscreenchange',()=>{updateFullscreenBtn();resize()});
+document.addEventListener('webkitfullscreenchange',()=>{updateFullscreenBtn();resize()});
+updateFullscreenBtn();
 document.addEventListener('contextmenu',e=>e.preventDefault());
 function clearInput(){input.stickId=input.aimId=null;input.queuedSlash=null;input.brakeAssist=false;input.releaseBrake=false;input.chargeNeedsRegrab=false;input.keys={};input.chargeKey=false;cancelCharge(state.player,true);cancelStopTurn(state.player);hideStick();hideAim();$('brakeAssist').classList.remove('on')}
 document.addEventListener('visibilitychange',()=>{if(document.hidden){bgmPause();clearInput()}else bgmResume()});
@@ -1374,14 +1507,17 @@ function aimAngleForPlayer(){
 }
 addEventListener('keydown',e=>{
   input.keys[e.key.toLowerCase()]=true;
-  if([' ','arrowup','arrowdown','arrowleft','arrowright'].includes(e.key.toLowerCase()))e.preventDefault();
-  if((e.key===' '||e.key.toLowerCase()==='j')&&state.mode==='fight'){
+  const onControl=!!(e.target&&e.target.closest&&e.target.closest('button,a,input'));
+  if(['arrowup','arrowdown','arrowleft','arrowright'].includes(e.key.toLowerCase())||
+     (e.key===' '&&!onControl))e.preventDefault();
+  if((e.key===' '||e.key.toLowerCase()==='j')&&state.mode==='fight'&&!onControl){
     audioInit();
     if(state.player.saberState==='off'){deploySaber(state.player,state.player.angle);netGuestAction('deploy',state.player.angle)}
     else if(state.player.saberState==='out')queueSlash(aimAngleForPlayer());
   }
   if(e.key.toLowerCase()==='c')input.chargeKey=true;
-  if(e.key==='Enter'&&state.mode==='title'&&$('onlinePanel').classList.contains('hidden'))startMatch();
+  // No global Enter-to-start: Tab to a mode button + Enter/Space is the
+  // native path, and a global handler double-fired with focused buttons.
 });
 addEventListener('keyup',e=>{
   input.keys[e.key.toLowerCase()]=false;
@@ -3556,6 +3692,10 @@ function netGuestApplyMeta(m){
     state.player.dead=false;state.enemy.dead=false;
   }
   if(m.mode==='fight'&&prevMode==='ready'){toast('GO!');sGo()}
+  if(m.mode==='roundEnd'&&(prevMode==='fight'||prevMode==='ready'))hideToast();
+  if(m.mode==='fight'&&prevMode!=='fight'&&prevMode!=='ready'){
+    $('result').classList.add('hidden');showHud(true);bgmStart();toast('GO!');sGo();
+  }
   if(m.mode==='result'&&prevMode!=='result'){
     lobbySetStatus('result',NET?+NET.code:null,NET?NET.oppName:'');netArmResultTimer();
     showHud(false);bgmStop();
@@ -3735,7 +3875,7 @@ $('retryNetBtn').addEventListener('click',()=>{sUi();netRetry()});
 })();
 
 /* test hooks (no gameplay effect) */
-window.__SHIKAKU__={state,input,startMatch,trySlash,deploySaber,checkThrust,updateCharge,launchDash,cancelCharge,
+window.__SHIKAKU__={state,input,startMatch,toast,hideToast,fullscreenSupported,isStandaloneDisplay,updateFullscreenBtn,trySlash,deploySaber,checkThrust,updateCharge,launchDash,cancelCharge,
   beginStopTurn,updateStopTurn,cancelStopTurn,controlShip,aiControl,angNorm,
   update,draw,resetShips,saberFlex,saberPointsAt,saberLengthFactor,checkBladeClash,checkSaber,explodeShip,explodeAggregated,damage,flushDamage,endRound,
   bgmStart,bgmStop,bgmTitle,bgmPause,bgmResume,getBgmMode:()=>bgmMode,getBgmPlaying:()=>bgmPlaying,getBgmStep:()=>bgmStep,
