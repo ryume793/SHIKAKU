@@ -223,6 +223,123 @@ const stars=[];let seed=1234567;const rnd=()=>{seed=(seed*1664525+1013904223)>>>
 for(let i=0;i<340;i++){const a=rnd()*TAU,r=Math.sqrt(rnd())*1500;stars.push({x:Math.cos(a)*r,y:Math.sin(a)*r,s:.6+rnd()*2.1,p:rnd()*TAU})}
 const dust=[];for(let i=0;i<90;i++){const a=rnd()*TAU,r=Math.sqrt(rnd())*ARENA;dust.push({x:Math.cos(a)*r,y:Math.sin(a)*r,s:1+rnd()*2.4})}
 
+/* ---------- colony ground (proposal A, top-down) ----------
+   The arena floats above a space-factory colony. The colony is NOT a solid
+   disc: island plates (hub + two sector rings + outer fragments) are joined
+   by narrow bridges, and through the channels between them you can see deep
+   space — stars and a planet far below. The whole ground is pre-rendered
+   once into a single texture, so each frame costs one drawImage; because it
+   is world-locked, the ground flow + ship shadows make movement readable. */
+const COLONY_R=1240;
+let colonyTex=null;
+function platePath(c,p){
+  c.beginPath();
+  if(p.hub){ // scalloped hub island
+    for(let i=0;i<=72;i++){const a=i/72*TAU,r=p.r1+16*Math.sin(5*a+1.1)+9*Math.sin(9*a+.4);
+      const x=Math.cos(a)*r,y=Math.sin(a)*r;i?c.lineTo(x,y):c.moveTo(x,y)}
+    c.closePath();return;
+  }
+  const steps=Math.max(6,Math.round((p.a1-p.a0)/.055));
+  for(let i=0;i<=steps;i++){const a=p.a0+(p.a1-p.a0)*i/steps;
+    const r=p.r1+((Math.sin(i*12.9898+p.seed*78.233)*43758.5453)%1)*11;
+    const x=Math.cos(a)*r,y=Math.sin(a)*r;i?c.lineTo(x,y):c.moveTo(x,y)}
+  for(let i=steps;i>=0;i--){const a=p.a0+(p.a1-p.a0)*i/steps;
+    const r=p.r0+((Math.sin(i*26.651+p.seed*41.7)*28001.8384)%1)*9;
+    c.lineTo(Math.cos(a)*r,Math.sin(a)*r)}
+  c.closePath();
+}
+function buildColonyTexture(){
+  if(!document.createElement)return null;
+  const S=2048,cv=document.createElement('canvas');cv.width=cv.height=S;
+  const c=cv.getContext('2d');if(!c)return null;
+  c.translate(S/2,S/2);c.scale(S/(COLONY_R*2),S/(COLONY_R*2));
+  let sd=987654321;const rr=()=>{sd=(sd*1664525+1013904223)>>>0;return sd/4294967296};
+  const plates=[{dock:true,r0:64,r1:114,a0:0,a1:TAU,seed:1}]; // central dock ring; the middle is open space
+  for(let i=0;i<5;i++){const mid=Math.PI/5+i*TAU/5;plates.push({r0:356,r1:624,a0:mid-.50,a1:mid+.50,seed:10+i})}
+  for(let i=0;i<6;i++){const mid=i*TAU/6;plates.push({r0:686,r1:948,a0:mid-.42,a1:mid+.42,seed:20+i})}
+  for(let i=0;i<7;i++){const mid=.22+i*TAU/7;plates.push({r0:1012,r1:1188,a0:mid-.34,a1:mid+.34,seed:30+i,outer:true})}
+  // narrow bridges across the space channels, so the colony reads as one structure
+  [.63,2.51,4.40].forEach((a,i)=>plates.push({r0:100,r1:700,a0:a-.045,a1:a+.045,seed:40+i,bridge:true}));
+  [1.05,3.14,5.24].forEach((a,i)=>plates.push({r0:610,r1:1018,a0:a-.04,a1:a+.04,seed:50+i,bridge:true}));
+  plates.forEach((p,idx)=>{
+    // plate thickness: dark offset silhouette hanging over the space below
+    c.save();c.translate(0,20);platePath(c,p);c.fillStyle='rgba(1,4,12,.55)';c.fill();c.restore();
+    platePath(c,p);
+    const g=c.createLinearGradient(-p.r1,-p.r1,p.r1,p.r1);
+    if(p.outer){g.addColorStop(0,'#1c2633');g.addColorStop(1,'#121a24')}
+    else if(p.bridge){g.addColorStop(0,'#2b3949');g.addColorStop(1,'#1e2a38')}
+    else{g.addColorStop(0,idx%2?'#2b3a4c':'#2f4054');g.addColorStop(.55,'#233142');g.addColorStop(1,'#16222f')}
+    c.fillStyle=g;c.fill();
+    c.save();platePath(c,p);c.clip();
+    const a0=p.a0,a1=p.a1,midA=(a0+a1)/2,midR=(p.r0+p.r1)/2;
+    // panel seams: concentric arcs + radial joints
+    c.strokeStyle='rgba(4,10,18,.35)';c.lineWidth=2;
+    for(let r=p.r0+44;r<p.r1;r+=54){c.beginPath();c.arc(0,0,r,a0,a1);c.stroke()}
+    c.strokeStyle='rgba(190,220,245,.06)';
+    for(let a=a0;a<=a1;a+=.11){c.beginPath();c.moveTo(Math.cos(a)*p.r0,Math.sin(a)*p.r0);c.lineTo(Math.cos(a)*p.r1,Math.sin(a)*p.r1);c.stroke()}
+    if(!p.bridge){
+      // ring road with dashed amber centre lights (motion reference)
+      c.strokeStyle='rgba(8,14,22,.55)';c.lineWidth=30;
+      c.beginPath();c.arc(0,0,midR,a0+.03,a1-.03);c.stroke();
+      c.strokeStyle='rgba(251,191,36,.34)';c.lineWidth=3;c.setLineDash([16,22]);
+      c.beginPath();c.arc(0,0,midR,a0+.03,a1-.03);c.stroke();c.setLineDash([]);
+      // radial conveyor toward the hub
+      if(!p.dock){      c.strokeStyle='rgba(8,14,22,.45)';c.lineWidth=20;
+      c.beginPath();c.moveTo(Math.cos(midA)*p.r0,Math.sin(midA)*p.r0);c.lineTo(Math.cos(midA)*p.r1,Math.sin(midA)*p.r1);c.stroke();
+      c.strokeStyle='rgba(103,232,249,.20)';c.lineWidth=2.5;c.setLineDash([10,14]);
+      c.beginPath();c.moveTo(Math.cos(midA)*p.r0,Math.sin(midA)*p.r0);c.lineTo(Math.cos(midA)*p.r1,Math.sin(midA)*p.r1);c.stroke();c.setLineDash([]);}
+    }
+    // factory structures: domes, tank clusters, blocks — muted so ships pop
+    const n=p.dock?0:p.bridge?3:p.outer?7:13;
+    for(let i=0;i<n;i++){
+      const a=a0+.06+rr()*Math.max(.01,(a1-a0-.12)),r=p.r0+34+rr()*Math.max(10,(p.r1-p.r0-68));
+      const x=Math.cos(a)*r,y=Math.sin(a)*r,kind=p.bridge?.62+rr()*.38:rr(); // bridges: blocks only, no giant domes
+      if(kind<.34){ // dome
+        const dr=30+rr()*46,dg=c.createRadialGradient(x-dr*.35,y-dr*.4,dr*.1,x,y,dr);
+        dg.addColorStop(0,'#5b7186');dg.addColorStop(.6,'#37485c');dg.addColorStop(1,'#1d2a3a');
+        c.fillStyle=dg;c.beginPath();c.arc(x,y,dr,0,TAU);c.fill();
+        c.strokeStyle='rgba(165,220,250,.28)';c.lineWidth=2;c.stroke();
+        c.strokeStyle='rgba(6,12,20,.4)';c.beginPath();c.arc(x,y,dr*.62,0,TAU);c.stroke();
+        c.beginPath();c.arc(x,y,dr*.3,0,TAU);c.stroke();
+        c.fillStyle='rgba(254,240,138,.85)';c.beginPath();c.arc(x,y,3.4,0,TAU);c.fill();
+      }else if(kind<.58){ // tank cluster
+        for(let t=0;t<4;t++){const tx=x+(rr()-.5)*64,ty=y+(rr()-.5)*64,tr=13+rr()*15;
+          const tg=c.createRadialGradient(tx-tr*.4,ty-tr*.45,2,tx,ty,tr);
+          tg.addColorStop(0,'#6d8299');tg.addColorStop(1,'#2a394c');
+          c.fillStyle=tg;c.beginPath();c.arc(tx,ty,tr,0,TAU);c.fill();
+          c.strokeStyle='rgba(165,220,250,.22)';c.lineWidth=1.6;c.stroke()}
+      }else{ // factory block, tangent-aligned, lit windows
+        const bw=44+rr()*78,bh=26+rr()*40;
+        c.save();c.translate(x,y);c.rotate(a+Math.PI/2);
+        c.fillStyle='rgba(2,6,14,.5)';c.fillRect(-bw/2+5,-bh/2+7,bw,bh);
+        const bg2=c.createLinearGradient(-bw/2,-bh/2,bw/2,bh/2);
+        bg2.addColorStop(0,'#43576d');bg2.addColorStop(1,'#27364a');
+        c.fillStyle=bg2;c.fillRect(-bw/2,-bh/2,bw,bh);
+        c.strokeStyle='rgba(165,220,250,.25)';c.lineWidth=1.8;c.strokeRect(-bw/2,-bh/2,bw,bh);
+        c.strokeStyle='rgba(6,12,20,.45)';c.beginPath();c.moveTo(-bw/2,0);c.lineTo(bw/2,0);c.stroke();
+        for(let wI=0;wI<7;wI++){if(rr()<.45)continue;
+          c.fillStyle=rr()<.6?'rgba(253,224,171,.8)':'rgba(165,243,252,.8)';
+          c.fillRect(-bw/2+6+rr()*(bw-14),-bh/2+5+rr()*(bh-12),4.5,3)}
+        c.restore();
+      }
+    }
+    c.restore();
+    // rim light on the plate edge facing the space channels + edge lamps
+    platePath(c,p);c.strokeStyle=p.outer?'rgba(125,211,252,.16)':'rgba(147,220,252,.34)';c.lineWidth=3;c.stroke();
+    platePath(c,p);c.strokeStyle='rgba(2,6,14,.55)';c.lineWidth=7;
+    c.save();c.globalCompositeOperation='destination-over';c.stroke();c.restore();
+    if(!p.bridge){
+      for(let a=p.a0+.05;a<p.a1;a+=.17){
+        [p.r0+7,p.r1-7].forEach((r,j)=>{
+          c.fillStyle=j?'rgba(254,240,138,.75)':'rgba(165,243,252,.7)';
+          c.beginPath();c.arc(Math.cos(a)*r,Math.sin(a)*r,3,0,TAU);c.fill()});
+      }
+    }
+  });
+  return cv;
+}
+try{colonyTex=buildColonyTexture()}catch(e){colonyTex=null}
+
 const input={stickId:null,stickOx:0,stickOy:0,stickX:0,stickY:0,stickMag:0,stickWasOut:false,brakeAssist:false,
  aimId:null,aimOx:0,aimOy:0,aimX:0,aimY:0,aimMag:0,aimT:0,aimWasOut:false,queuedSlash:null,keys:{},chargeKey:false};
 function toast(txt){const t=$('toast');t.textContent=txt;t.classList.remove('show');void t.offsetWidth;t.classList.add('show')}
@@ -999,12 +1116,11 @@ function drawShip(s){
   }
   // square hull, corner forward (diamond), clipped panel detail
   const hull=[[50,0],[8,-48],[-42,-34],[-50,0],[-42,34],[8,48]];
-  ctx.shadowColor='rgba(0,0,0,.65)';ctx.shadowBlur=18;ctx.shadowOffsetY=7;
+  // no hull shadowBlur: the colony ground shadow (drawShipShadow) does this job
   const bodyGrad=ctx.createLinearGradient(-50,-48,52,48);
   if(s.isPlayer){bodyGrad.addColorStop(0,'#062648');bodyGrad.addColorStop(.42,'#1887b9');bodyGrad.addColorStop(.72,'#40bee1');bodyGrad.addColorStop(1,'#0a3e69')}
   else{bodyGrad.addColorStop(0,'#460a12');bodyGrad.addColorStop(.42,'#be2a28');bodyGrad.addColorStop(.72,'#e1483a');bodyGrad.addColorStop(1,'#761a1a')}
   poly(hull);ctx.fillStyle=s.flash>0?'#ffffff':bodyGrad;ctx.fill();
-  ctx.shadowBlur=0;ctx.shadowOffsetY=0;
   ctx.save();poly(hull);ctx.clip();
   ctx.strokeStyle='rgba(2,6,23,.48)';ctx.lineWidth=2;
   [[50,0,-42,-34],[50,0,-42,34],[8,-48,8,48],[-22,-42,-22,42],[28,-27,28,27]].forEach(l=>{ctx.beginPath();ctx.moveTo(l[0],l[1]);ctx.lineTo(l[2],l[3]);ctx.stroke()});
@@ -1157,36 +1273,94 @@ function drawAimPreview(){
   ctx.lineTo(ex+Math.cos(tan-2.55)*17,ey+Math.sin(tan-2.55)*17);ctx.closePath();ctx.fill();
   ctx.restore();
 }
+
+/* Is there colony plate under this point? (mirrors the texture geometry;
+   used to fade ship shadows over the space channels) */
+function overColony(x,y){
+  const r=Math.hypot(x,y);let a=Math.atan2(y,x);if(a<0)a+=TAU;
+  const near=(centers,half)=>centers.some(c=>{let d=Math.abs(a-c);if(d>Math.PI)d=TAU-d;return d<=half});
+  if(r>=58&&r<=120)return true; // central dock ring
+  if(r>=350&&r<=630&&near([0,1,2,3,4].map(i=>Math.PI/5+i*TAU/5),.50))return true;
+  if(r>=680&&r<=954&&near([0,1,2,3,4,5].map(i=>i*TAU/6),.42))return true;
+  if(r>=1006&&r<=1194&&near([0,1,2,3,4,5,6].map(i=>.22+i*TAU/7),.34))return true;
+  if(r>=100&&r<=700&&near([.63,2.51,4.40],.05))return true;
+  if(r>=610&&r<=1018&&near([1.05,3.14,5.24],.045))return true;
+  return false;
+}
+/* Ground shadow on the colony plane (parallax .88): offset right-down from
+   the ship, fading out over the space gaps so altitude reads clearly. */
+function drawShipShadow(s){
+  const gx=s.x+24-state.cam.x*.12,gy=s.y+34-state.cam.y*.12; // ground-plane coords
+  let cover=0;[[0,0],[44,0],[-44,0],[0,36],[0,-36]].forEach(o=>{if(overColony(gx+o[0],gy+o[1]))cover++});
+  const target=.42*cover/5;
+  s.shadowA=(s.shadowA||0)+(target-(s.shadowA||0))*.18;
+  if(s.shadowA<.012)return;
+  ctx.save();ctx.translate(gx,gy);ctx.rotate(s.angle);ctx.scale(1,.8);
+  const g=ctx.createRadialGradient(0,0,8,0,0,66);
+  g.addColorStop(0,`rgba(1,4,12,${s.shadowA})`);g.addColorStop(1,'rgba(1,4,12,0)');
+  ctx.fillStyle=g;ctx.beginPath();ctx.arc(0,0,66,0,TAU);ctx.fill();
+  ctx.globalAlpha=s.shadowA*.8;ctx.fillStyle='#01040c';
+  poly([[50,0],[8,-48],[-42,-34],[-50,0],[-42,34],[8,48]]);ctx.fill();
+  ctx.restore();ctx.globalAlpha=1;
+}
 function draw(){
   ctx.setTransform(DPR,0,0,DPR,0,0);
+  // deep space far below the colony
   const bg=ctx.createRadialGradient(W*.68,H*.24,40,W*.5,H*.55,Math.max(W,H));
-  bg.addColorStop(0,'#10233f');bg.addColorStop(.38,'#071426');bg.addColorStop(1,'#01030a');
+  bg.addColorStop(0,'#0a1a30');bg.addColorStop(.38,'#050f1f');bg.addColorStop(1,'#01030a');
   ctx.fillStyle=bg;ctx.fillRect(0,0,W,H);
   const shakeX=(Math.random()-.5)*state.shake,shakeY=(Math.random()-.5)*state.shake;
-  // parallax stars
+  // planet far below (parallax .10): seen through the colony gaps / centre
+  const planet=(cx,cy,pr,c0,c1)=>{
+    const g=ctx.createRadialGradient(cx-pr*.4,cy-pr*.45,pr*.1,cx,cy,pr);
+    g.addColorStop(0,c0);g.addColorStop(.65,c1);g.addColorStop(1,'#04101f');
+    ctx.fillStyle=g;ctx.beginPath();ctx.arc(cx,cy,pr,0,TAU);ctx.fill();
+    ctx.save();ctx.beginPath();ctx.arc(cx,cy,pr,0,TAU);ctx.clip();
+    ctx.strokeStyle='rgba(186,230,253,.10)';ctx.lineWidth=pr*.09;
+    [-.45,-.12,.22,.55].forEach(o=>{ctx.beginPath();ctx.arc(cx,cy+pr*o,pr*1.02,0,TAU);ctx.stroke()});
+    const sh=ctx.createLinearGradient(cx-pr,cy-pr,cx+pr,cy+pr);
+    sh.addColorStop(.45,'rgba(0,0,0,0)');sh.addColorStop(1,'rgba(0,0,0,.55)');
+    ctx.fillStyle=sh;ctx.fillRect(cx-pr,cy-pr,pr*2,pr*2);ctx.restore();
+    ctx.strokeStyle='rgba(125,211,252,.4)';ctx.lineWidth=2;
+    ctx.beginPath();ctx.arc(cx,cy,pr,Math.PI*.95,Math.PI*1.75);ctx.stroke();
+  };
+  planet(W*.28-state.cam.x*.10*state.cam.zoom,H*1.18-state.cam.y*.10*state.cam.zoom,Math.max(W,H)*.38,'#2e7ea6','#123a5c');
+  planet(W*.88-state.cam.x*.08*state.cam.zoom,-H*.30-state.cam.y*.08*state.cam.zoom,Math.max(W,H)*.16,'#8fa8bd','#33465c');
+  // parallax stars (visible through the gaps; colony plates cover them)
   stars.forEach(st=>{
     const x=((st.x-state.cam.x*.16)*state.cam.zoom+W/2)%(W+80),y=((st.y-state.cam.y*.16)*state.cam.zoom+H/2)%(H+80);
     const px=x< -40?x+W+80:x,py=y< -40?y+H+80:y;
     ctx.globalAlpha=.35+.55*Math.abs(Math.sin(state.time*.8+st.p));ctx.fillStyle='#dbeafe';
     ctx.beginPath();ctx.arc(px,py,st.s,0,TAU);ctx.fill();
   });ctx.globalAlpha=1;
+  // colony ground plane: parallax .88 so it flows slightly slower than the
+  // ships — that lag is what sells "fighting above the colony"
+  ctx.save();
+  ctx.translate(W/2+shakeX,H/2+shakeY);ctx.scale(state.cam.zoom,state.cam.zoom);ctx.translate(-state.cam.x*.88,-state.cam.y*.88);
+  if(colonyTex)ctx.drawImage(colonyTex,-COLONY_R,-COLONY_R,COLONY_R*2,COLONY_R*2);
+  if(!(state.mode==='result'&&state.enemy.hp<=0))drawShipShadow(state.enemy);
+  if(!(state.mode==='result'&&state.player.hp<=0))drawShipShadow(state.player);
+  ctx.restore();
   ctx.save();
   ctx.translate(W/2+shakeX,H/2+shakeY);ctx.scale(state.cam.zoom,state.cam.zoom);ctx.translate(-state.cam.x,-state.cam.y);
-  // nebula washes
-  [['rgba(14,165,233,.13)',-520,-360,620],['rgba(190,24,93,.10)',620,330,680],['rgba(124,58,237,.10)',180,-650,560]].forEach(n=>{
-    const g=ctx.createRadialGradient(n[1],n[2],0,n[1],n[2],n[3]);g.addColorStop(0,n[0]);g.addColorStop(1,'rgba(0,0,0,0)');
-    ctx.fillStyle=g;ctx.beginPath();ctx.arc(n[1],n[2],n[3],0,TAU);ctx.fill();
-  });
   dust.forEach(d=>{ctx.globalAlpha=.34;ctx.fillStyle='#bae6fd';ctx.beginPath();ctx.arc(d.x,d.y,d.s,0,TAU);ctx.fill()});ctx.globalAlpha=1;
-  // arena boundary: energy ring, no battleships / no scenery ships
-  ctx.strokeStyle='rgba(56,189,248,.55)';ctx.lineWidth=3;ctx.shadowColor='#0ea5e9';ctx.shadowBlur=18;
-  ctx.beginPath();ctx.arc(0,0,ARENA,0,TAU);ctx.stroke();ctx.shadowBlur=0;
-  ctx.strokeStyle='rgba(125,211,252,.20)';ctx.lineWidth=18;ctx.beginPath();ctx.arc(0,0,ARENA-14,0,TAU);ctx.stroke();
-  ctx.strokeStyle='rgba(147,197,253,.12)';ctx.lineWidth=1;
-  [300,600,900].forEach(r=>{ctx.beginPath();ctx.arc(0,0,r,0,TAU);ctx.stroke()});
-  for(let i=0;i<12;i++){const a=i/12*TAU+state.time*.015;
-    ctx.fillStyle='rgba(186,230,253,.75)';ctx.save();ctx.translate(Math.cos(a)*ARENA,Math.sin(a)*ARENA);ctx.rotate(a);
-    ctx.fillRect(-12,-3,24,6);ctx.restore();}
+  // dim outside the arena, then the boundary ring floating over the colony
+  ctx.beginPath();ctx.rect(-1700,-1700,3400,3400);ctx.arc(0,0,ARENA,0,TAU,true);
+  ctx.fillStyle='rgba(2,6,18,.36)';ctx.fill();
+  ctx.strokeStyle='rgba(125,211,252,.16)';ctx.lineWidth=16;
+  ctx.beginPath();ctx.arc(0,0,ARENA-10,0,TAU);ctx.stroke();
+  ctx.strokeStyle='rgba(165,243,252,.85)';ctx.lineWidth=3;ctx.setLineDash([30,18]);ctx.lineDashOffset=-state.time*22;
+  ctx.beginPath();ctx.arc(0,0,ARENA,0,TAU);ctx.stroke();ctx.setLineDash([]);ctx.lineDashOffset=0;
+  for(let i=0;i<24;i++){const a=i/24*TAU;
+    ctx.fillStyle=i%2?'rgba(254,240,138,.9)':'rgba(186,230,253,.85)';
+    ctx.beginPath();ctx.arc(Math.cos(a)*ARENA,Math.sin(a)*ARENA,4.5,0,TAU);ctx.fill();}
+  // brighten the nearest boundary arc when the player gets close
+  const pd=Math.hypot(state.player.x,state.player.y);
+  if(state.mode==='fight'&&pd>ARENA-170){
+    const a=Math.atan2(state.player.y,state.player.x);
+    ctx.strokeStyle=`rgba(253,224,71,${.35+.45*(pd-(ARENA-170))/170})`;ctx.lineWidth=6;
+    ctx.beginPath();ctx.arc(0,0,ARENA,a-.5,a+.5);ctx.stroke();
+  }
   // enemy direction marker when off-screen-ish
   if(!(state.mode==='result'&&state.enemy.hp<=0))drawShip(state.enemy);
   if(!(state.mode==='result'&&state.player.hp<=0))drawShip(state.player);
