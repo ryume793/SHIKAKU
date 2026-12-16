@@ -160,6 +160,7 @@ h1{margin:0;font-size:clamp(48px,11vw,96px);line-height:.9;font-style:italic;fon
       <div class="onlineRow">
         <button id="retryNetBtn" class="onlineBtn hidden" type="button">↻ つなぎ直す</button>
         <button id="leaveRoomBtn" class="onlineBtn" type="button">ロビーを閉じる</button>
+        <button id="onlineTitleBtn" class="onlineBtn" type="button">タイトルに戻る</button>
       </div>
     </div>
   </div>
@@ -1840,6 +1841,16 @@ function closeOnlinePanel(){
   $('onlinePanel').classList.add('hidden');
   if(!NET)lobbyDisconnect(); // ロビーを離れたら presence も消す
 }
+function closeOnlineToTitle(){
+  if(NET)netLeave(false,true); // 待機中・対戦中でも退室してから戻る
+  lobbyDisconnect();
+  $('onlinePanel').classList.add('hidden');
+  $('result').classList.add('hidden');
+  $('title').classList.remove('hidden');
+  gameMode='versus';state.mode='title';bgmStop();showHud(false);resetShips();updateSurvBest();
+  $('titleBtn').textContent='タイトルへ';
+  netRefreshPanel();
+}
 function netClientId(){
   try{let id=sessionStorage.getItem('shikakuClientId');
     if(!id){id='c'+Math.random().toString(36).slice(2,10);sessionStorage.setItem('shikakuClientId',id)}
@@ -1856,20 +1867,20 @@ function lobbyConnect(){
   if(LOBBY)return;
   LOBBY={ws:null,ref:0,joinRef:null,joined:false,peers:{},
     id:'l'+Math.random().toString(36).slice(2,12),
-    status:'lobby',room:null,oppName:'',waitingSince:0,heartbeat:null,reconnects:0};
+    status:'lobby',room:null,oppName:'',waitingSince:0,heartbeat:null,retrack:null,reconnects:0,stateSynced:false,pendingDiffs:[]};
   lobbyOpenSocket(LOBBY);
 }
 function lobbyOpenSocket(lob){
   const WS=window.WebSocket||WebSocket;
   const ws=new WS('wss://'+SB_URL_ONLINE.replace('https://','')+'/realtime/v1/websocket?apikey='+SB_KEY_ONLINE+'&vsn=1.0.0');
-  lob.ws=ws;
+  lob.ws=ws;lob.joined=false;lob.stateSynced=false;lob.pendingDiffs=[];lob.peers={};
   const alive=()=>LOBBY===lob&&lob.ws===ws;
   ws.onopen=()=>{
     if(!alive())return;
     lob.joinRef=String(++lob.ref);
     ws.send(JSON.stringify({topic:'realtime:shikaku-lobby',event:'phx_join',
-      payload:{config:{broadcast:{self:false,ack:false},presence:{key:lob.id},private:false}},
-      ref:lob.joinRef}));
+      payload:{config:{broadcast:{self:false,ack:false},presence:{enabled:true,key:lob.id},private:false}},
+      ref:lob.joinRef,join_ref:lob.joinRef}));
   };
   ws.onmessage=e=>{
     if(!alive())return;
@@ -1881,25 +1892,29 @@ function lobbyOpenSocket(lob){
         if(alive()&&ws.readyState===1)
           try{ws.send(JSON.stringify({topic:'phoenix',event:'heartbeat',payload:{},ref:String(++lob.ref)}))}catch(err){}
       },25000);
+      if(lob.retrack)clearInterval(lob.retrack);
+      lob.retrack=setInterval(()=>{if(alive())lobbyTrack()},10000); // 鮮度更新（古い残留metaの期限切れ判定用）
       renderRooms();lobbyResolveDoubleWait();
     }else if(m.event==='presence_state'){
+      // 実サーバーは presence_diff が presence_state より先に届くことがある。
+      // stateで上書きしたあと、溜めたdiffを再生して新しい状態を失わない。
       lob.peers={};
       Object.keys(m.payload||{}).forEach(k=>((m.payload[k]||{}).metas||[]).forEach(meta=>lobbyAddPeer(lob,k,meta)));
-      renderRooms();
+      lob.stateSynced=true;
+      const pending=lob.pendingDiffs;lob.pendingDiffs=[];
+      pending.forEach(d=>lobbyApplyDiff(lob,d));
+      renderRooms();lobbyResolveDoubleWait();
     }else if(m.event==='presence_diff'){
-      const joins=(m.payload&&m.payload.joins)||{},leaves=(m.payload&&m.payload.leaves)||{};
-      Object.keys(joins).forEach(k=>((joins[k]||{}).metas||[]).forEach(meta=>lobbyAddPeer(lob,k,meta)));
-      Object.keys(leaves).forEach(k=>((leaves[k]||{}).metas||[]).forEach(meta=>{
-        if(meta&&meta.phx_ref)delete lob.peers[k+'|'+meta.phx_ref];
-        else Object.keys(lob.peers).forEach(id=>{if(id.indexOf(k+'|')===0)delete lob.peers[id]});
-      }));
+      if(!lob.stateSynced){if(lob.pendingDiffs.length<50)lob.pendingDiffs.push(m.payload||{});return}
+      lobbyApplyDiff(lob,m.payload||{});
       renderRooms();lobbyResolveDoubleWait();
     }
   };
   ws.onclose=()=>{
     if(!alive())return;
-    lob.joined=false;
+    lob.joined=false;lob.stateSynced=false;lob.pendingDiffs=[];
     if(lob.heartbeat)clearInterval(lob.heartbeat);
+    if(lob.retrack)clearInterval(lob.retrack);
     lob.reconnects++;
     setTimeout(()=>{if(LOBBY===lob)lobbyOpenSocket(lob)},Math.min(15000,1200*lob.reconnects));
     renderRooms();
@@ -1907,15 +1922,23 @@ function lobbyOpenSocket(lob){
   ws.onerror=()=>{try{ws.close()}catch(err){}};
 }
 function lobbyAddPeer(lob,key,meta){
-  if(!meta||meta.instanceId===lob.id)return;
-  lob.peers[key+'|'+(meta.phx_ref||meta.instanceId||'')]=meta;
+  if(!meta||key===lob.id||meta.instanceId===lob.id)return; // 自分自身は相手扱いしない
+  lob.peers[key+'|'+(meta.phx_ref||meta.instanceId||'')]=Object.assign({_key:key,_recvAt:Date.now()},meta);
+}
+function lobbyApplyDiff(lob,payload){
+  const joins=(payload&&payload.joins)||{},leaves=(payload&&payload.leaves)||{};
+  Object.keys(joins).forEach(k=>((joins[k]||{}).metas||[]).forEach(meta=>lobbyAddPeer(lob,k,meta)));
+  Object.keys(leaves).forEach(k=>((leaves[k]||{}).metas||[]).forEach(meta=>{
+    if(meta&&meta.phx_ref)delete lob.peers[k+'|'+meta.phx_ref];
+    else Object.keys(lob.peers).forEach(id=>{if(id.indexOf(k+'|')===0)delete lob.peers[id]});
+  }));
 }
 function lobbyTrack(){
   if(!LOBBY||!LOBBY.joined||!LOBBY.ws||LOBBY.ws.readyState!==1)return;
   try{LOBBY.ws.send(JSON.stringify({topic:'realtime:shikaku-lobby',event:'presence',
     payload:{type:'presence',event:'track',payload:{name:lobbyMyName(),status:LOBBY.status,
-      room:LOBBY.room,oppName:LOBBY.oppName,role:NET?NET.role:null,waitingSince:LOBBY.waitingSince,instanceId:LOBBY.id}},
-    ref:String(++LOBBY.ref)}))}catch(e){}
+      room:LOBBY.room,oppName:LOBBY.oppName,role:NET?NET.role:null,waitingNext:!!(NET&&NET.waitingNext),waitingSince:LOBBY.waitingSince,instanceId:LOBBY.id,clientId:netClientId(),ts:Date.now()}},
+    ref:String(++LOBBY.ref),join_ref:LOBBY.joinRef}))}catch(e){}
 }
 function lobbySetStatus(status,room,oppName){
   if(!LOBBY)return;
@@ -1927,12 +1950,26 @@ function lobbyDisconnect(){
   if(!LOBBY)return;
   const lob=LOBBY;LOBBY=null;
   if(lob.heartbeat)clearInterval(lob.heartbeat);
+  if(lob.retrack)clearInterval(lob.retrack);
   if(lob.ws){lob.ws.onopen=lob.ws.onmessage=lob.ws.onclose=lob.ws.onerror=null;try{lob.ws.close()}catch(e){}}
 }
+function lobbyFreshMetas(){
+  if(!LOBBY)return[];
+  // 同じ人の古いmetaと新しいmetaが並んでも1人として数える（waiting2人＝対戦中の誤判定防止）。
+  // 鮮度は送信側時計でなく受信時刻で判定（再trackは10秒ごと、90秒途絶えたら残留扱い）。
+  const byInstance={},now=Date.now();
+  Object.keys(LOBBY.peers).forEach(id=>{
+    const m=LOBBY.peers[id];
+    if(m._recvAt&&now-m._recvAt>90000)return;
+    const key=m.instanceId||m._key||id,prev=byInstance[key];
+    if(!prev||(m._recvAt||0)>(prev._recvAt||0)||
+      ((m._recvAt||0)===(prev._recvAt||0)&&(m.ts||0)>=(prev.ts||0)))byInstance[key]=m;
+  });
+  return Object.keys(byInstance).map(k=>byInstance[k]);
+}
 function lobbyRoomStates(){
-  const metas=[];
+  const metas=lobbyFreshMetas();
   if(LOBBY){
-    Object.keys(LOBBY.peers).forEach(id=>metas.push(LOBBY.peers[id]));
     if(LOBBY.status!=='lobby')
       metas.push({name:lobbyMyName(),status:LOBBY.status,room:LOBBY.room,oppName:LOBBY.oppName,role:NET?NET.role:null,mine:true});
   }
@@ -1957,7 +1994,7 @@ function renderRooms(){
     b.type='button';b.className='roomCard '+info.state+(info.mine?' mine':'');
     const label=info.state==='empty'?'空き'
       :info.state==='waiting'?'待機中\n'+(info.names[0]||'名無し')
-      :'対戦中\n'+(info.names.slice(0,2).join(' vs ')||'');
+      :'対戦中\n'+(info.names.slice(0,2).join(' vs ')||'名無し');
     b.textContent='';
     const rn=document.createElement('div');rn.className='rn';rn.textContent='部屋'+info.room;
     const rs=document.createElement('div');rs.className='rs';rs.textContent=(LOBBY&&!LOBBY.joined)?'接続中…':label;
@@ -1970,8 +2007,10 @@ function renderRooms(){
 }
 function lobbyResolveDoubleWait(){
   if(!LOBBY||!NET||LOBBY.status!=='waiting')return;
-  const others=Object.keys(LOBBY.peers).map(id=>LOBBY.peers[id])
-    .filter(m=>m.status==='waiting'&&+m.room===+LOBBY.room);
+  const others=lobbyFreshMetas()
+    .filter(m=>m.status==='waiting'&&+m.room===+LOBBY.room&&m.waitingNext&&NET.waitingNext&&
+      (!NET.excludeClientId||!m.clientId||m.clientId===NET.excludeClientId));
+  // 追い出すのは前対戦相手同士が両方「次の相手を待つ」時だけ。通常入室の同役割衝突は部屋側で役割を切り替えて対戦する
   if(!others.length)return;
   const mine=LOBBY.waitingSince||0;
   const earlier=others.some(m=>(m.waitingSince||0)<mine||
@@ -2001,13 +2040,13 @@ function netConnect(code,role,inviteHost){
     failed:false,intentional:false,sid:null,iceQueue:[],pendingIce:[],remoteDescSet:false,offering:false,
     rtt:null,pingTimer:null,connectTimer:null,idleTimer:null,conflictTimer:null,probeTimer:null,
     snapSeq:0,snapAcc:0,inputSeq:0,inputAcc:0,lastSnapSeq:0,lastInputSeq:0,offerAt:0,snapBuf:[],lastSnapAt:0,lastMode:'title',
-    rematchMine:false,rematchOpp:false,disconnectTimer:null,helloSent:false,oppInstanceId:null,offerTo:null,excludeInstanceId:null,lastAppliedSeq:0,wsReconnects:0,
+    rematchMine:false,rematchOpp:false,disconnectTimer:null,helloSent:false,oppInstanceId:null,oppClientId:null,offerTo:null,excludeInstanceId:null,excludeClientId:null,lastAppliedSeq:0,wsReconnects:0,stateSynced:false,pendingDiffs:[],retrack:null,
     remote:{tx:0,ty:0,brakeAssist:false,releaseBrake:false,shift:false,holdStill:false,
       chargeNeedsRegrab:false,queuedSlash:null,at:0}};
   const net=NET;
   net.idleTimer=setInterval(()=>netCheckIdle(net),5000);
   lobbyConnect();
-  lobbySetStatus(role==='host'?'waiting':'joining',+code,inviteHost||'');
+  lobbySetStatus(role==='host'&&!inviteHost?'waiting':'joining',+code,inviteHost||'');
   netStatus(role==='host'
     ?'部屋'+code+'で待っています。入ってきた人と3本勝負！'
     :'部屋'+code+(inviteHost?'（'+inviteHost+'さんが待機中）':'')+' に入っています…');
@@ -2035,43 +2074,45 @@ function netSigSend(kind,data){
   if(!NET||!NET.ws||NET.ws.readyState!==1)return;
   netTouch();
   try{NET.ws.send(JSON.stringify({topic:NET.topic,event:'broadcast',
-    payload:{type:'broadcast',event:'sig',payload:Object.assign({kind,from:NET.instanceId,role:NET.role,name:NET.myName},data||{})},
-    ref:String(++NET.ref)}))}catch(e){}
+    payload:{type:'broadcast',event:'sig',payload:Object.assign({kind,from:NET.instanceId,clientId:NET.clientId,role:NET.role,name:NET.myName},data||{})},
+    ref:String(++NET.ref),join_ref:NET.joinRef}))}catch(e){}
 }
 function netOpenSocket(net){
   const WS=window.WebSocket||WebSocket;
   const ws=new WS('wss://'+SB_URL_ONLINE.replace('https://','')+'/realtime/v1/websocket?apikey='+SB_KEY_ONLINE+'&vsn=1.0.0');
-  net.ws=ws;
+  net.ws=ws;net.joined=false;net.stateSynced=false;net.pendingDiffs=[];net.peers={};
   const alive=()=>NET===net&&net.ws===ws;
   ws.onopen=()=>{
     if(!alive())return;
     net.joinRef=String(++net.ref);
     ws.send(JSON.stringify({topic:net.topic,event:'phx_join',
-      payload:{config:{broadcast:{self:false,ack:false},presence:{key:net.instanceId},private:false}},
-      ref:net.joinRef}));
+      payload:{config:{broadcast:{self:false,ack:false},presence:{enabled:true,key:net.instanceId},private:false}},
+      ref:net.joinRef,join_ref:net.joinRef}));
   };
   ws.onmessage=e=>{
     if(!alive())return;
     let m;try{m=JSON.parse(e.data)}catch(err){return}
     if(m.event==='phx_reply'&&m.ref===net.joinRef&&m.payload&&m.payload.status==='ok'&&!net.joined){
       net.joined=true;net.wsReconnects=0;
-      try{ws.send(JSON.stringify({topic:net.topic,event:'presence',
-        payload:{type:'presence',event:'track',payload:{role:net.role,clientId:net.clientId,
-          instanceId:net.instanceId,name:net.myName,joinedAt:net.joinedAt}},ref:String(++net.ref)}))}catch(err){}
+      netTrackPresence(net);
       if(net.heartbeat)clearInterval(net.heartbeat);
       net.heartbeat=setInterval(()=>{
         if(alive()&&ws.readyState===1)
           try{ws.send(JSON.stringify({topic:'phoenix',event:'heartbeat',payload:{},ref:String(++net.ref)}))}catch(err){}
       },25000);
+      if(net.retrack)clearInterval(net.retrack);
+      net.retrack=setInterval(()=>{if(alive()){netTrackPresence(net);if(!net.connected)netEvaluatePeers(net)}},10000);
       netEvaluatePeers(net);
     }else if(m.event==='presence_state'){
       net.peers={};
       Object.keys(m.payload||{}).forEach(k=>((m.payload[k]||{}).metas||[]).forEach(meta=>netAddPeer(net,k,meta)));
+      net.stateSynced=true;
+      const pending=net.pendingDiffs;net.pendingDiffs=[];
+      pending.forEach(d=>netApplyDiff(net,d));
       netEvaluatePeers(net);
     }else if(m.event==='presence_diff'){
-      const joins=(m.payload&&m.payload.joins)||{},leaves=(m.payload&&m.payload.leaves)||{};
-      Object.keys(joins).forEach(k=>((joins[k]||{}).metas||[]).forEach(meta=>netAddPeer(net,k,meta)));
-      Object.keys(leaves).forEach(k=>((leaves[k]||{}).metas||[]).forEach(meta=>netRemovePeer(net,k,meta)));
+      if(!net.stateSynced){if(net.pendingDiffs.length<50)net.pendingDiffs.push(m.payload||{});return}
+      netApplyDiff(net,m.payload||{});
       netEvaluatePeers(net);
     }else if(m.event==='broadcast'&&m.payload&&m.payload.event==='sig'){
       netHandleSig(net,m.payload.payload||{});
@@ -2079,8 +2120,9 @@ function netOpenSocket(net){
   };
   ws.onclose=()=>{
     if(!alive()||net.intentional)return;
-    net.joined=false;
+    net.joined=false;net.stateSynced=false;net.pendingDiffs=[];
     if(net.heartbeat)clearInterval(net.heartbeat);
+    if(net.retrack)clearInterval(net.retrack);
     if(!net.connected&&net.wsReconnects<8){
       net.wsReconnects++;
       netStatus('待ち合わせに再接続しています…');
@@ -2094,25 +2136,41 @@ function netOpenSocket(net){
   };
   ws.onerror=()=>{try{ws.close()}catch(err){}};
 }
+function netTrackPresence(net){
+  if(!net.ws||net.ws.readyState!==1)return;
+  try{net.ws.send(JSON.stringify({topic:net.topic,event:'presence',
+    payload:{type:'presence',event:'track',payload:{role:net.role,clientId:net.clientId,
+      instanceId:net.instanceId,name:net.myName,joinedAt:net.joinedAt,started:!!net.started,ts:Date.now()}},
+    ref:String(++net.ref),join_ref:net.joinRef}))}catch(e){}
+}
 function netAddPeer(net,key,meta){
-  if(!meta||meta.instanceId===net.instanceId)return;
-  net.peers[key+'|'+(meta.phx_ref||meta.instanceId||'')]=meta;
+  if(!meta||key===net.instanceId||meta.instanceId===net.instanceId)return;
+  net.peers[key+'|'+(meta.phx_ref||meta.instanceId||'')]=Object.assign({_key:key,_recvAt:Date.now()},meta);
 }
 function netRemovePeer(net,key,meta){
   if(meta&&meta.phx_ref){delete net.peers[key+'|'+meta.phx_ref];return}
   Object.keys(net.peers).forEach(id=>{if(id.indexOf(key+'|')===0)delete net.peers[id]});
 }
+function netApplyDiff(net,payload){
+  const joins=(payload&&payload.joins)||{},leaves=(payload&&payload.leaves)||{};
+  Object.keys(joins).forEach(k=>((joins[k]||{}).metas||[]).forEach(meta=>netAddPeer(net,k,meta)));
+  Object.keys(leaves).forEach(k=>((leaves[k]||{}).metas||[]).forEach(meta=>netRemovePeer(net,k,meta)));
+}
 function netPeerList(net){
-  return Object.keys(net.peers).filter(id=>!net.ignoredPeers[id])
-    .map(id=>Object.assign({_peerId:id},net.peers[id]));
+  const now=Date.now();
+  return Object.keys(net.peers)
+    .filter(id=>!(net.ignoredPeers[id]&&now-net.ignoredPeers[id]<15000))
+    .map(id=>Object.assign({_peerId:id},net.peers[id]))
+    .filter(p=>!p._recvAt||now-p._recvAt<=90000)
+    .sort((a,b)=>(b._recvAt||0)-(a._recvAt||0));
 }
 function netEvaluatePeers(net){
   if(NET!==net||!net.joined||net.connected)return;
   const peers=netPeerList(net);
   const oppRole=net.role==='host'?'guest':'host';
   const sameRole=peers.filter(p=>p.role===net.role);
-  const opp=peers.find(p=>p.role===oppRole&&p.instanceId!==net.excludeInstanceId);
-  if(opp){if(opp.name)net.oppName=cleanNetName(opp.name);net.oppInstanceId=opp.instanceId||net.oppInstanceId}
+  const opp=peers.find(p=>p.role===oppRole&&p.instanceId!==net.excludeInstanceId&&(!net.excludeClientId||p.clientId!==net.excludeClientId));
+  if(opp){if(opp.name)net.oppName=cleanNetName(opp.name);net.oppInstanceId=opp.instanceId||net.oppInstanceId;net.oppClientId=opp.clientId||net.oppClientId}
   if(sameRole.length&&!net.started){
     // 同じ役割がいる＝番号衝突／満員。ただし切断直後の幽霊 presence が
     // 残ることがあるので、probe に返事があるか少し待ってから決める。
@@ -2128,11 +2186,23 @@ function netEvaluatePeers(net){
         const earlierOccupied=still.some(p=>p._occupied&&
           ((p.joinedAt||0)<net.joinedAt||((p.joinedAt||0)===net.joinedAt&&String(p.instanceId)<String(net.instanceId))));
         if(earlierOccupied){
+          const oppPeers=netPeerList(net).filter(p=>p.role===oppRole);
+          const waiter=still.find(p=>p._occupied&&!p.started);
+          if(waiter&&!oppPeers.length&&!net.roleSwitched){
+            // ロビー表示が古くて空きだと思って入った場合：満室にせず、
+            // 待っていた人の相手（反対の役割）として入り直してそのまま対戦する。
+            const code=net.code,waiterName=cleanNetName(waiter.name||'');
+            netLeave(false,true);
+            netConnect(code,oppRole,waiterName);
+            if(NET)NET.roleSwitched=true;
+            netStatus('部屋'+code+'で'+(waiterName?waiterName+'さんが待っていました。':'相手が待っていました。')+'入っています…');
+            return;
+          }
           netLeave(true,true);
           netStatus('その部屋は埋まりました。別の部屋を選んでね。');return;
         }
         // 後から来た占有者・返事なし（幽霊）は無視して自分が残る
-        still.forEach(p=>{net.ignoredPeers[p._peerId]=true});
+        still.forEach(p=>{net.ignoredPeers[p._peerId]=Date.now()});
         netEvaluatePeers(net);
       },3600);
     }
@@ -2152,8 +2222,15 @@ function netEvaluatePeers(net){
       if(!net.waitingNext&&!net.noHostTimer)net.noHostTimer=setTimeout(()=>{
         net.noHostTimer=null;
         if(NET!==net||net.connected)return;
-        const hasHost=netPeerList(net).some(p=>p.role==='host');
-        if(!hasHost){netLeave(true,true);netStatus('相手は部屋を出ていました。別の部屋を選んでね。')}
+        const peersNow=netPeerList(net);
+        if(peersNow.some(p=>p.role==='host'))return;
+        if(peersNow.some(p=>p.role==='guest')){netEvaluatePeers(net);return} // 同役割競合の切替に任せる
+        if(!net.roleSwitched){ // 待っていた人が去っていたら自分が待機者になる
+          const code=net.code;netLeave(false,true);netConnect(code,'host','');
+          if(NET)NET.roleSwitched=true;
+          netStatus('部屋'+code+'で待っています。入ってきた人と3本勝負！');return;
+        }
+        netLeave(true,true);netStatus('相手は部屋を出ていました。別の部屋を選んでね。');
       },4000);
     }
   }
@@ -2162,14 +2239,14 @@ function netEvaluatePeers(net){
 }
 function netHandleSig(net,m){
   if(NET!==net||!m||m.from===net.instanceId)return;
-  if(m.name)net.oppName=cleanNetName(m.name);
+  if(m.name&&(!net.oppInstanceId||m.from===net.oppInstanceId))net.oppName=cleanNetName(m.name);
   if(m.kind==='probe'){
     if(m.role===net.role)netSigSend('occupied',{to:m.from});
     return;
   }
   if(m.kind==='occupied'){
     if(m.to!==net.instanceId)return;
-    netPeerList(net).filter(p=>p.role===net.role).forEach(p=>{
+    netPeerList(net).filter(p=>p.role===net.role&&p.instanceId===m.from).forEach(p=>{
       const peer=net.peers[p._peerId];if(peer)peer._occupied=true;
     });
     return;
@@ -2181,7 +2258,7 @@ function netHandleSig(net,m){
     }
     return;
   }
-  if(m.kind==='offer'&&net.role==='guest'&&(!m.to||m.to===net.instanceId))netGuestAnswer(net,m);
+  if(m.kind==='offer'&&net.role==='guest'&&(!m.to||m.to===net.instanceId)&&(!net.oppInstanceId||m.from===net.oppInstanceId)){net.oppInstanceId=m.from;net.oppClientId=m.clientId||net.oppClientId;netGuestAnswer(net,m)}
   else if(m.kind==='answer'&&net.role==='host'&&m.sid===net.sid&&(!net.offerTo||m.from===net.offerTo))netHostAccept(net,m);
   else if(m.kind==='ice'){
     // ICE候補がoffer/answerより先に届くことがあるので、sid確定まで保留する
@@ -2307,6 +2384,7 @@ function netFast(obj){return NET?netDcSend(NET.dcFast,obj):false}
 function netOnConnected(net){
   if(net.connected)return;
   net.connected=true;net.failed=false;net.offering=false;net.offerCount=0;netTouch();
+  net.started=true;netTrackPresence(net);
   lobbySetStatus('fighting',+net.code,net.oppName);
   if(net.connectTimer)clearTimeout(net.connectTimer);
   netBanner('');
@@ -2355,6 +2433,7 @@ function netLeave(toTitle,keepStatus){
   NET=null;
   if(net.idleTimer)clearInterval(net.idleTimer);
   if(net.heartbeat)clearInterval(net.heartbeat);
+  if(net.retrack)clearInterval(net.retrack);
   if(net.pingTimer)clearInterval(net.pingTimer);
   if(net.connectTimer)clearTimeout(net.connectTimer);
   if(net.conflictTimer)clearTimeout(net.conflictTimer);
@@ -2376,6 +2455,7 @@ function netLeave(toTitle,keepStatus){
 function netRetry(){
   if(!NET)return;
   const net=NET;net.failed=false;netTouch();
+  netArmConnectTimer(net);
   netClosePc(net);
   if(!net.joined||!net.ws||net.ws.readyState>1){netOpenSocket(net)}
   if(net.role==='host'){netStatus('つなぎ直しています…');netHostOffer(net)}
@@ -2405,10 +2485,10 @@ function netGuestEnterMatch(){
 function netRematch(){netWaitNext()}
 function netWaitNext(){
   if(!NET){openOnlinePanel();return}
-  const room=NET.code,role=NET.role,prevOpp=NET.oppInstanceId;
+  const room=NET.code,role=NET.role,prevOpp=NET.oppInstanceId,prevOppClient=NET.oppClientId;
   netLeave(false,true);
   netConnect(room,role,'');
-  if(NET){NET.waitingNext=true;NET.excludeInstanceId=prevOpp;lobbySetStatus('waiting',+room,'');
+  if(NET){NET.waitingNext=true;NET.excludeInstanceId=prevOpp;NET.excludeClientId=prevOppClient;lobbySetStatus('waiting',+room,'');
     lobbyResolveDoubleWait();if(!NET)return;}
   openOnlinePanel();
   netStatus('部屋'+room+'で次の相手を待っています。入ってきた人と3本勝負！');
@@ -2657,6 +2737,10 @@ $('onlineName').addEventListener('input',()=>{
   if(LOBBY&&!NET)lobbyTrack();
   renderRooms();
 });
+document.addEventListener('visibilitychange',()=>{
+  if(!document.hidden&&LOBBY){lobbyTrack();renderRooms()}
+});
+$('onlineTitleBtn').addEventListener('click',()=>{sUi();closeOnlineToTitle()});
 $('leaveRoomBtn').addEventListener('click',()=>{
   sUi();
   if(NET)netLeave(true);
@@ -2689,7 +2773,7 @@ $('retryNetBtn').addEventListener('click',()=>{sUi();netRetry()});
 /* test hooks (no gameplay effect) */
 window.__SHIKAKU__={state,input,startMatch,trySlash,deploySaber,checkThrust,updateCharge,launchDash,cancelCharge,
   update,draw,resetShips,saberFlex,saberPointsAt,saberLengthFactor,checkBladeClash,explodeShip,endRound,
-  CHARGE_TIME,BRAKE_ACCEL,setDifficulty:d=>difficulty=d,startSurvival,spawnSurvivalEnemy,currentDiff,survivalLevelFor,isCommander,isSuperHard,getGameMode:()=>gameMode,netConnect,netLeave,netRematch,netWaitNext,netGuestAction,getNet:()=>NET,netStartOnlineMatch,openOnlinePanel,lobbyRoomStates,lobbyEnterRoom,netRetry,getLobby:()=>LOBBY};
+  CHARGE_TIME,BRAKE_ACCEL,setDifficulty:d=>difficulty=d,startSurvival,spawnSurvivalEnemy,currentDiff,survivalLevelFor,isCommander,isSuperHard,getGameMode:()=>gameMode,netConnect,netLeave,netRematch,netWaitNext,netGuestAction,getNet:()=>NET,netStartOnlineMatch,openOnlinePanel,closeOnlineToTitle,lobbyRoomStates,lobbyEnterRoom,netRetry,getLobby:()=>LOBBY};
 </script>
 </body>
 </html>
