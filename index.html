@@ -136,14 +136,14 @@ h1{margin:0;font-size:clamp(48px,11vw,96px);line-height:.9;font-style:italic;fon
 <div id="aimBase" class="stickBase"></div><div id="aimNub" class="stickNub"></div>
 <div id="brakeAssist">◎ 逆噴射</div>
 <div id="boostMeter" class="hidden"><div id="boostFill"></div></div>
-<div id="guide" class="hidden"><span>◉ 左＝ブースト／離すと相手を向いて逆噴射で静止</span><span>⚔ 右タップ＝突き</span><span>◎ 右＝離して斬撃</span><span>◉ 長押し1秒＝倍速</span></div>
+<div id="guide" class="hidden"><span>◉ 左＝ブースト／離すと相手を向いて逆噴射で静止</span><span>⚔ 右タップ＝突き</span><span>◎ 右＝離して斬撃</span><span>◉ 長押し1秒→倒して離して倍速</span></div>
 
 <section id="title" class="overlay">
   <div class="panel">
     <h1>SHIKAKU</h1>
     <div class="sub">高機動宇宙戦闘兵器 SHIKAKU</div>
     <p class="tag">右タップでバシュン！ コクピット突きは一撃。サーベルは5秒、消える2秒が隙。</p>
-    <div class="how"><span>◉ 左＝ブースト／離すと相手を向いて逆噴射でピタッと静止</span><span>⚔ 右タップ＝突き展開</span><span>◎ 展開中＝右を離して斬撃</span><span>◉ 左長押し1秒＝倍速直進</span></div>
+    <div class="how"><span>◉ 左＝ブースト／離すと相手を向いて逆噴射でピタッと静止</span><span>⚔ 右タップ＝突き展開</span><span>◎ 展開中＝右を離して斬撃</span><span>◉ 左長押し1秒→倒して狙い・離して倍速</span></div>
     <div class="diff" id="diff">
       <button data-d="0">★</button><button data-d="1" class="sel">★★</button><button data-d="2">★★★</button>
     </div>
@@ -192,6 +192,22 @@ const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),lerp=(a,b,t)=>a+(b-a)*t;
 const TAU=Math.PI*2;
 function angNorm(a){if(!Number.isFinite(a))return 0;a%=TAU;if(a>Math.PI)a-=TAU;if(a<-Math.PI)a+=TAU;return a}
 function angLerp(a,b,t){return a+angNorm(b-a)*clamp(t,0,1)}
+/* Charged dash aim: the lever may pick any direction inside the front
+   90-degree sector (nose +-45 degrees); pointing outside it dashes along
+   the nearer +-45-degree edge instead. Pure and shared by the player,
+   CPU, host authority and guest prediction, so every side clamps alike. */
+const DASH_AIM_LIMIT=Math.PI/4;
+function clampDashAim(nose,desired){
+  if(!Number.isFinite(desired))return angNorm(nose);
+  return angNorm(nose+clamp(angNorm(desired-nose),-DASH_AIM_LIMIT,DASH_AIM_LIMIT));
+}
+function dashAimOf(s){return clampDashAim(s.angle,s.chargeAimRaw==null?s.angle:s.chargeAimRaw)}
+function setChargeAim(s,desired){
+  if(!Number.isFinite(desired))return dashAimOf(s);
+  s.chargeAimRaw=angNorm(desired);
+  s.chargeAim=clampDashAim(s.angle,s.chargeAimRaw);
+  return s.chargeAim;
+}
 function dist(a,b){return Math.hypot(a.x-b.x,a.y-b.y)}
 function storageGet(k){try{return localStorage.getItem(k)}catch(e){return null}}
 function storageSet(k,v){try{localStorage.setItem(k,v)}catch(e){}}
@@ -849,6 +865,9 @@ function updateChargeAudio(){
     const p=clamp(s.chargeT/CHARGE_TIME,0,1),t=AC.currentTime;
     const base=chargeBase(isPlayer,p);
     let gain=(isPlayer?.055+.115*Math.pow(p,1.2):.028+.062*Math.pow(p,1.2))*(s.charging?1:.6);
+    // A full charge can now be held while aiming: settle to a held hum
+    // instead of sustaining the launch-imminent peak indefinitely.
+    if(s.chargeReady)gain*=.55;
     if(bothCharging)gain*=isPlayer?.78:.55;                // combined peak ~ single peak
     // hard peak cap including internal stack sum + pulsation depth
     gain=Math.min(gain,CHARGE_PEAK_CAP[key]/chargePeakFactor(isPlayer,p));
@@ -1216,8 +1235,9 @@ function makeShip(x,y,angle,color,glow,isPlayer){
     thrustX:0,thrustY:0,thrustMag:0,nozzle:0,slashT:9,slashDur:.26,slashDir:1,slashAim:angle,slashId:0,deployId:0,shrinkSoundAt:0,hitDone:false,
     aimAngle:angle,aiming:false,braking:false,
     saberState:'off',saberT:0,saberLen:0,prevSaberLen:0,thrustAngle:angle,thrustHitDone:false,bladeCd:0,wobbleT:0,
-    chargeT:0,chargeReady:false,charging:false,dashT:0,dashDir:angle,
-    cool:0,invuln:0,flash:0,trail:[],dead:false,aiT:0,aiX:0,aiY:0,aiMode:'approach',aiChargeT:0,
+    chargeT:0,chargeReady:false,charging:false,chargeAim:angle,chargeAimRaw:null,
+    chargeGraceT:0,chargeGraceFire:false,pendingDashAim:null,pendingDashT:0,dashT:0,dashDir:angle,
+    cool:0,invuln:0,flash:0,trail:[],dead:false,aiT:0,aiX:0,aiY:0,aiMode:'approach',aiChargeT:0,aiDashAimT:null,aiDashAimErr:0,
     altitude:0,bank:0,bankT:0,bankDur:0,bankSide:1,bankCd:0,bankSpeed:0,entering:0,enterT:0,enterDur:0,enterFrom:null,enterTo:null,commander:false,commanderMark:!!isPlayer,destroyKind:'slash',shadowA:0,
     stopTurnT:0,stopTurnDur:0,stopTurnSide:0,stopTurnFrom:angle,stopTurnDiff:0,stopTilt:0,stopLift:0};
 }
@@ -1366,7 +1386,16 @@ function hideToast(){
 function showHud(on){['hud','boostMeter'].forEach(id=>$(id).classList.toggle('hidden',!on));$('guide').classList.toggle('hidden',!on||state.guideT<=0);if(!on){hideToast();hideStick();hideAim();input.brakeAssist=false;$('brakeAssist').classList.remove('on')}}
 function resetShips(){
   input.releaseBrake=false;input.brakeAssist=false;input.queuedSlash=null;
-  input.stickWasOut=false;input.aimWasOut=false;input.aimDownState='off';input.chargeNeedsRegrab=false;
+  input.stickWasOut=false;input.aimWasOut=false;input.aimDownState='off';
+  // a lever / C held through the round break does not charge the new
+  // round by itself: release and grab again after READY
+  input.chargeNeedsRegrab=input.stickId!==null||input.chargeKey;
+  if(gameMode==='online'&&typeof NET!=='undefined'&&NET&&NET.role==='host'&&NET.remote){
+    NET.remote.chargeNeedsRegrab=!!(NET.remote.chargeHeld||NET.remote.holdStill);
+    NET.remote.chargeHeld=false;NET.remote.chargeAim=null;
+    NET.remote.holdStill=false;NET.remote.releaseBrake=false;NET.remote.queuedSlash=null;
+  }
+  if(gameMode==='online'&&typeof NET!=='undefined'&&NET)NET.pendingDashAt=0;
   $('brakeAssist').classList.remove('on');
   state.player=makeShip(-720,0,0,'#1887b9','#28c8ff',true);
   state.enemy=makeShip(720,0,Math.PI,'#be2a28','#ff2d28',false);
@@ -1409,7 +1438,8 @@ function spawnSurvivalEnemy(n){
 function startSurvival(){
   audioInit();gameMode='survival';state.guideT=7;state.round=1;state.wins=[0,0];
   const sv=state.surv;sv.defeated=0;sv.current=1;sv.level=1;sv.elapsed=0;sv.spawnT=0;sv.newRecord=false;sv.counted=false;
-  input.releaseBrake=false;input.brakeAssist=false;input.queuedSlash=null;input.chargeNeedsRegrab=false;
+  input.releaseBrake=false;input.brakeAssist=false;input.queuedSlash=null;
+  input.chargeNeedsRegrab=input.stickId!==null||input.chargeKey; // held through result: no auto-charge
   state.player=makeShip(-520,0,0,'#1887b9','#28c8ff',true); // life 3, one ship for the whole run
   state.particles.length=0;state.waves.length=0;
   state.cam.x=state.player.x*.55;state.cam.y=0;state.roundTime=0;
@@ -1420,7 +1450,7 @@ function startSurvival(){
 }
 function endSurvival(){
   const sv=state.surv;
-  [state.player,state.enemy].forEach(x=>{x.braking=false;cancelStopTurn(x)});
+  [state.player,state.enemy].forEach(x=>{x.braking=false;cancelCharge(x,true);cancelStopTurn(x)});
   state.mode='result';showHud(false);bgmStop();
   if(sv.defeated>sv.best){sv.best=sv.defeated;sv.newRecord=true;storageSet('shikaku-survival-best',String(sv.best))}
   $('resultTitle').textContent=sv.defeated+'機 撃破！';
@@ -1438,7 +1468,7 @@ function startRound(first=false){
 function endRound(winner,reason=''){
   if(state.mode==='result'||state.mode==='roundEnd')return;state.endReason=reason;hideToast();
   input.releaseBrake=false;input.brakeAssist=false;input.queuedSlash=null;$('brakeAssist').classList.remove('on');
-  [state.player,state.enemy].forEach(x=>{x.braking=false;cancelStopTurn(x);if(x.hp<=0)x.thrustMag=0});
+  [state.player,state.enemy].forEach(x=>{x.braking=false;cancelCharge(x,true);cancelStopTurn(x);if(x.hp<=0)x.thrustMag=0});
   if(winner<0){ // double KO blows up; a TIME UP tie does not
     if(reason==='TIME UP')sTimeUp();
     const blown=[state.player,state.enemy].filter(x=>x.hp<=0);
@@ -1581,7 +1611,25 @@ document.addEventListener('fullscreenchange',()=>{updateFullscreenBtn();resize()
 document.addEventListener('webkitfullscreenchange',()=>{updateFullscreenBtn();resize()});
 updateFullscreenBtn();
 document.addEventListener('contextmenu',e=>e.preventDefault());
-function clearInput(){input.stickId=input.aimId=null;input.queuedSlash=null;input.brakeAssist=false;input.releaseBrake=false;input.chargeNeedsRegrab=false;input.keys={};input.chargeKey=false;cancelCharge(state.player,true);cancelStopTurn(state.player);hideStick();hideAim();$('brakeAssist').classList.remove('on')}
+/* Guest release / cancel intent is explicit even when the local charge
+   was already cancelled (tilt-thrust, shrink): the host may still hold a
+   full charge from timing offset, and must not grace-fire it. The one
+   exception is a just-fired predicted dash awaiting host confirmation:
+   a stray cancel then would kill the host's pending dash. */
+function netGuestChargeCancel(){
+  if(state.player.dashT>0)return;
+  if(gameMode==='online'&&typeof NET!=='undefined'&&NET&&NET.role==='guest'&&
+     NET.pendingDashAt&&performance.now()-NET.pendingDashAt<650)return;
+  netGuestAction('chargeCancel');
+}
+function clearInput(){
+  // blur / hide / portrait / fullscreen: a held charge cancels, never fires
+  cancelCharge(state.player,true);
+  netGuestChargeCancel();
+  input.stickId=input.aimId=null;input.queuedSlash=null;input.brakeAssist=false;input.releaseBrake=false;
+  input.chargeNeedsRegrab=false;input.keys={};input.chargeKey=false;
+  cancelStopTurn(state.player);hideStick();hideAim();$('brakeAssist').classList.remove('on');
+}
 document.addEventListener('visibilitychange',()=>{if(document.hidden){bgmPause();clearInput()}else bgmResume()});
 addEventListener('blur',()=>{windowFocused=false;bgmPause();clearInput()}); // bgmPause stops charge voices; flag stops them restarting while blurred
 addEventListener('focus',()=>{windowFocused=true;bgmResume()});
@@ -1618,6 +1666,9 @@ canvas.addEventListener('pointerdown',e=>{
   try{canvas.setPointerCapture&&canvas.setPointerCapture(e.pointerId)}catch(err){}
   if(e.clientX<W*.5&&input.stickId===null){
     input.releaseBrake=false;cancelStopTurn(state.player); // re-grab cancels brake + stop pose
+    // a fresh grab may charge again -- unless C is the hold that was
+    // interrupted, in which case tapping the lever must not launder it
+    if(!input.chargeKey)input.chargeNeedsRegrab=false;
     input.stickId=e.pointerId;input.stickOx=e.clientX;input.stickOy=e.clientY;
     input.stickX=input.stickY=input.stickMag=0;input.stickWasOut=false;input.brakeAssist=false;setStickVisual();
   }else if(e.clientX>=W*.5&&input.aimId===null){
@@ -1630,9 +1681,14 @@ canvas.addEventListener('pointermove',e=>{
   if(e.pointerId===input.stickId){
     const v=stickVector(e.clientX-input.stickOx,e.clientY-input.stickOy);
     input.stickX=v.x;input.stickY=v.y;input.stickMag=v.mag;
-    if(state.player.chargeReady&&v.mag>.18)launchDash(state.player); // charged: tilt also fires it straight
+    // Full charge is held, not fired: tilting the lever aims the dash
+    // inside the front 90 degrees (clamped to the nearer +-45 edge).
+    // Releasing the lever fires along the last aimed direction.
+    if(state.player.chargeReady&&v.mag>.18)
+      setChargeAim(state.player,Math.atan2(v.y,v.x));
     if(v.mag>.45){input.stickWasOut=true;input.brakeAssist=false}
-    else if(input.stickWasOut&&v.mag<.12)input.brakeAssist=true; // returned to centre: reverse-thrust brake assist
+    else if(input.stickWasOut&&v.mag<.12&&!state.player.chargeReady)
+      input.brakeAssist=true; // returned to centre: reverse-thrust brake assist
     else if(v.mag>=.12)input.brakeAssist=false;
     setStickVisual();
   }
@@ -1648,14 +1704,39 @@ canvas.addEventListener('pointermove',e=>{
 });
 function pointerEnd(e){
   if(e.pointerId===input.stickId){
-    if(state.player.chargeReady)launchDash(state.player); // release fires the 1s charge
-    else{cancelCharge(state.player);
-      // finger off the move stick = reverse-thrust brake, ピタッと静止
-      // (during a dash it is reserved and bites as soon as the dash ends)
-      if(state.mode==='fight'||state.mode==='ready')input.releaseBrake=true;}
-    input.chargeNeedsRegrab=false;
-    input.stickId=null;hideStick();
-    if(input.releaseBrake)$('brakeAssist').classList.add('on');
+    const p=state.player;
+    if(p.chargeReady){
+      // the release position itself is the last aim; centre keeps the
+      // previous aim, and never aiming means straight along the nose
+      const v=stickVector(e.clientX-input.stickOx,e.clientY-input.stickOy);
+      if(v.mag>.18)setChargeAim(p,Math.atan2(v.y,v.x));
+      if(input.chargeKey){
+        // C still holds the charge: aim with the keys, fire on C release
+        input.stickId=null;hideStick();
+      }else{
+        const aim=p.chargeAimRaw==null?p.angle:p.chargeAimRaw;
+        const launched=launchDash(p,aim); // release fires the held charge
+        input.stickId=null;hideStick();
+        if(launched)netGuestAction('dash',aim);
+        else{cancelCharge(p,true);netGuestAction('chargeCancel');
+          if(state.mode==='fight'||state.mode==='ready')input.releaseBrake=true;
+          if(input.releaseBrake)$('brakeAssist').classList.add('on');}
+        // launchDash leaves chargeNeedsRegrab set until a fresh grab
+      }
+    }else{
+      if(!input.chargeKey){
+        cancelCharge(p);
+        netGuestChargeCancel(); // host may hold a charge we already cancelled
+        // finger off the move stick = reverse-thrust brake, ピタッと静止
+        // (during a dash it is reserved and bites as soon as the dash ends)
+        if(state.mode==='fight'||state.mode==='ready')input.releaseBrake=true;
+        input.chargeNeedsRegrab=false;
+      }
+      // C still held: it keeps whatever hold state it had (a spent /
+      // interrupted charge does not recharge under the same C hold)
+      input.stickId=null;hideStick();
+      if(input.releaseBrake)$('brakeAssist').classList.add('on');
+    }
   }
   if(e.pointerId===input.aimId){
     if(state.mode==='fight'){
@@ -1679,7 +1760,12 @@ function pointerEnd(e){
 canvas.addEventListener('pointerup',e=>{pointerEnd(e);
   if(gameMode==='online'&&NET&&NET.role==='guest'&&NET.connected)netGuestSendInput();});
 canvas.addEventListener('pointercancel',e=>{
-  if(e.pointerId===input.stickId){cancelCharge(state.player,true);input.chargeNeedsRegrab=false;
+  if(e.pointerId===input.stickId){
+    // cancel never fires a held charge, even a full one; if C is also
+    // held it does not silently recharge under that same hold either
+    cancelCharge(state.player,true);
+    input.chargeNeedsRegrab=!!input.chargeKey;
+    netGuestChargeCancel();
     if(state.mode==='fight'||state.mode==='ready')input.releaseBrake=true;
     input.stickId=null;hideStick();if(input.releaseBrake)$('brakeAssist').classList.add('on')}
   if(e.pointerId===input.aimId){input.aimId=null;hideAim()} // cancel never slashes/deploys
@@ -1694,6 +1780,29 @@ function aimAngleForPlayer(){
   if(dist(p,e)<430)return Math.atan2(e.y-p.y,e.x-p.x);
   return p.angle;
 }
+function chargeKeyDown(repeat=false){
+  if(repeat)return; // holding C through a dash must not re-arm the charge
+  input.chargeKey=true;
+  // fresh C may charge again -- unless the lever is the interrupted
+  // hold, in which case a C tap must not launder its regrab requirement
+  if(input.stickId===null)input.chargeNeedsRegrab=false;
+}
+function chargeKeyUp(){
+  input.chargeKey=false;
+  const p=state.player;
+  if(p.chargeReady&&input.stickId===null){
+    const kb=keyboardThrust();
+    if(kb.x||kb.y)setChargeAim(p,Math.atan2(kb.y,kb.x));
+    const aim=p.chargeAimRaw==null?p.angle:p.chargeAimRaw;
+    if(launchDash(p,aim))netGuestAction('dash',aim);
+    else{cancelCharge(p,true);netGuestAction('chargeCancel')}
+    // launchDash leaves chargeNeedsRegrab set until a fresh C / grab
+  }else if(!p.chargeReady&&input.stickId===null){
+    cancelCharge(p);input.chargeNeedsRegrab=false;
+    netGuestChargeCancel(); // host may hold a charge we already cancelled
+  }
+  // stick still held: the lever keeps holding / aiming the charge
+}
 addEventListener('keydown',e=>{
   input.keys[e.key.toLowerCase()]=true;
   const onControl=!!(e.target&&e.target.closest&&e.target.closest('button,a,input'));
@@ -1704,14 +1813,19 @@ addEventListener('keydown',e=>{
     if(state.player.saberState==='off'){deploySaber(state.player,state.player.angle);netGuestAction('deploy',state.player.angle)}
     else if(state.player.saberState==='out')queueSlash(aimAngleForPlayer());
   }
-  if(e.key.toLowerCase()==='c')input.chargeKey=true;
+  if(e.key.toLowerCase()==='c')chargeKeyDown(!!e.repeat);
+  // direction keys aim a held charge (they do not move the ship while C
+  // is held); releasing them keeps the last aim, like the lever
+  if(input.chargeKey&&(state.player.charging||state.player.chargeReady)){
+    const kb=keyboardThrust();
+    if(kb.x||kb.y)setChargeAim(state.player,Math.atan2(kb.y,kb.x));
+  }
   // No global Enter-to-start: Tab to a mode button + Enter/Space is the
   // native path, and a global handler double-fired with focused buttons.
 });
 addEventListener('keyup',e=>{
   input.keys[e.key.toLowerCase()]=false;
-  if(e.key.toLowerCase()==='c'){input.chargeKey=false;input.chargeNeedsRegrab=false;
-    if(state.player.chargeReady)launchDash(state.player);else cancelCharge(state.player)}
+  if(e.key.toLowerCase()==='c')chargeKeyUp();
 });
 function keyboardThrust(){
   let x=0,y=0;const k=input.keys;
@@ -1861,6 +1975,7 @@ function updateSaber(s,dt){
   if(s.saberState==='thrust'&&s.saberT>=THRUST_DUR){s.saberState='out';s.saberT=0}
   else if(s.saberState==='out'&&s.saberT>=SABER_OUT_TIME){
     s.saberState='shrink';s.saberT=0;s.shrinkSoundAt=performance.now();if(state.mode==='fight')sShrink(s.isPlayer?1:.42);
+    cancelCharge(s,true); // shrink start cancels a held charge at once, not next frame
   }
   else if(s.saberState==='shrink'&&s.saberT>=SABER_SHRINK_TIME){s.saberState='off';s.saberT=0}
   s.saberLen=saberLengthFactor(s);
@@ -1956,7 +2071,7 @@ function sparks(x,y,n,color,speed=360){
    gone (dead) — only debris/dust remain. Same for player and CPU. */
 function explodeShip(s,silent=false,kind=s.destroyKind||'slash'){
   if(s.dead)return;s.dead=true;
-  s.saberState='off';s.saberLen=0;s.charging=false;s.chargeT=0;s.chargeReady=false;s.dashT=0;s.thrustMag=0;s.braking=false;cancelStopTurn(s);
+  s.saberState='off';s.saberLen=0;cancelCharge(s,true);s.dashT=0;s.thrustMag=0;s.braking=false;cancelStopTurn(s);
   const n=reduced?.45:1;
   // fireball: white core -> orange -> smoke, expanding and cooling
   state.particles.push({kind:'fire',x:s.x,y:s.y,vx:s.vx*.25,vy:s.vy*.25,t:0,life:.55,size:34,grow:230,color:'#fff7ed',drag:.02});
@@ -2077,36 +2192,90 @@ function checkThrust(attacker,defender){
   }
   return false;
 }
-/* Left-stick hold-still charge: 1s, then release/tilt = double-speed straight dash */
-function cancelCharge(s,force=false){if(force||!s.chargeReady){s.chargeT=0;s.chargeReady=false}s.charging=false}
+/* Acceleration charge: hold still 1s to fill it, then KEEP holding.
+   While full, tilting the lever aims inside the front 90 degrees
+   (nose +-45, clamped to the nearer edge); releasing fires the
+   double-speed dash along the last aimed direction. Centre release
+   with no aim = straight along the nose. Player, CPU and the online
+   guest ship on the host all share these exact rules. */
+function cancelCharge(s,force=false){
+  const wasReady=s.chargeReady;
+  if(force||!wasReady){
+    s.chargeT=0;s.chargeReady=false;s.chargeAimRaw=null;s.chargeAim=s.angle;
+    s.chargeGraceT=0;s.chargeGraceFire=false;s.pendingDashAim=null;s.pendingDashT=0;
+    if(wasReady){
+      // interrupted while still holding (hit, clash, slash, shrink...):
+      // do not silently start a fresh charge under the same hold
+      if(s.isPlayer&&(input.stickId!==null||input.chargeKey))
+        input.chargeNeedsRegrab=true;
+      else if(gameMode==='online'&&typeof NET!=='undefined'&&NET&&NET.role==='host'&&
+        s===state.enemy&&NET.remote&&(NET.remote.chargeHeld||NET.remote.holdStill))
+        NET.remote.chargeNeedsRegrab=true;
+    }
+  }
+  s.charging=false;
+}
 function updateCharge(s,holdingStill,dt){
-  if(s.bankT>0){s.charging=false;cancelCharge(s,true);return} // no charging mid bank-turn
-  if(s.dashT>0||s.wobbleT>0){s.charging=false;if(s.wobbleT>0)cancelCharge(s,true);return}
-  const speed=Math.hypot(s.vx,s.vy);
-  if(holdingStill&&state.mode==='fight'&&s.saberState!=='shrink'){
+  if(s.bankT>0){cancelCharge(s,true);return} // no charging mid bank-turn
+  if(s.dashT>0){s.charging=false;if(s.chargeReady)cancelCharge(s,true);return}
+  if(s.wobbleT>0||s.dead||s.entering||state.mode!=='fight'||s.saberState==='shrink'){
+    cancelCharge(s,true);return;
+  }
+  if(s.chargeReady){
+    // Full charge is held while the holder keeps holding (the caller
+    // passes holdingStill=true for the ready-hold). Any other intent
+    // reaching here -- thrust, brake, stale online input -- aborts it.
+    if(!holdingStill){cancelCharge(s,true);return}
+    s.charging=true;s.chargeT=CHARGE_TIME;
+    s.chargeAim=dashAimOf(s); // nose may have turned: re-clamp the aim
+    return;
+  }
+  if(holdingStill){
     s.charging=true;
+    const speed=Math.hypot(s.vx,s.vy);
     // only accumulates once the ship itself is nearly stopped: no glide-charging
     if(speed<=180)s.chargeT=Math.min(CHARGE_TIME,s.chargeT+dt);
     else s.chargeT=Math.max(0,s.chargeT-dt*.7);
     if(s.chargeT>=CHARGE_TIME){
-      s.chargeReady=true; // full = fires immediately, cannot be held in reserve
+      s.chargeReady=true;s.chargeT=CHARGE_TIME; // full: held, not fired
+      s.chargeAim=dashAimOf(s);
       state.waves.push({x:s.x,y:s.y,r:44,vr:260,t:0,life:.4,color:'#fde68a',width:5});
-      launchDash(s);
     }
-  }else{s.charging=false;s.chargeT=0;s.chargeReady=false}
+  }else cancelCharge(s,true);
 }
-function launchDash(s){
-  if(!s.chargeReady||state.mode!=='fight')return false;
+function launchDash(s,desiredAngle){
+  if(!s.chargeReady)return false;
+  if(state.mode!=='fight'||s.dead||s.entering||s.bankT>0||s.wobbleT>0||
+     s.dashT>0||s.saberState==='shrink'){
+    // a release / dash act landing in the frame the shrink starts (or
+    // after a hit, bank, death, snapshot resurrection) must not dash
+    // out of the opening: the held charge is cancelled, never fired
+    cancelCharge(s,true);return false;
+  }
+  // No argument = straight along the nose (back-compatible). A desired
+  // direction is always clamped to nose +-45, whoever asks: lever,
+  // keyboard, CPU, or a guest's online dash request on the host.
+  const dir=desiredAngle===undefined?angNorm(s.angle):clampDashAim(s.angle,desiredAngle);
   s.chargeReady=false;s.charging=false;s.chargeT=0;
+  s.chargeAimRaw=null;s.chargeAim=dir;s.chargeGraceT=0;s.chargeGraceFire=false;
+  s.pendingDashAim=null;s.pendingDashT=0;
   if(s.isPlayer){input.releaseBrake=false;input.chargeNeedsRegrab=true} // no auto dash-cycle while held
-  else if(gameMode==='online'&&NET&&NET.role==='host'&&s===state.enemy){NET.remote.releaseBrake=false;NET.remote.chargeNeedsRegrab=true}
-  cancelStopTurn(s);s.braking=false;s.dashT=DASH_TIME;s.dashDir=s.angle;
-  s.vx=Math.cos(s.dashDir)*DASH_SPEED;s.vy=Math.sin(s.dashDir)*DASH_SPEED;
+  else if(gameMode==='online'&&typeof NET!=='undefined'&&NET&&NET.role==='host'&&s===state.enemy){
+    NET.remote.releaseBrake=false;NET.remote.chargeNeedsRegrab=true;NET.remote.chargeHeld=false;
+  }
+  cancelStopTurn(s);s.braking=false;s.dashT=DASH_TIME;s.dashDir=dir;
+  s.vx=Math.cos(dir)*DASH_SPEED;s.vy=Math.sin(dir)*DASH_SPEED;
+  s.thrustX=Math.cos(dir);s.thrustY=Math.sin(dir);
   s.angVel=0;s.thrustMag=1;
-  sparks(s.x-Math.cos(s.angle)*46,s.y-Math.sin(s.angle)*46,42,'#fde68a',560);
+  // exhaust burst opposite the dash direction; integrate() then swings
+  // the nose onto dashDir, so hull, velocity and effects all agree
+  sparks(s.x-Math.cos(dir)*46,s.y-Math.sin(dir)*46,42,'#fde68a',560);
   state.waves.push({x:s.x,y:s.y,r:30,vr:700,t:0,life:.45,color:'#fde68a',width:7});
-  if(s.isPlayer){sDash();state.shake=Math.max(state.shake,reduced?1:7)}
-  else sDash(.48);
+  if(s.isPlayer){
+    sDash();state.shake=Math.max(state.shake,reduced?1:7);
+    if(gameMode==='online'&&typeof NET!=='undefined'&&NET&&NET.role==='guest')
+      NET.pendingDashAt=performance.now(); // predicted: await host confirm
+  }else sDash(.48);
   return true;
 }
 function checkSaber(attacker,defender,dt){
@@ -2372,12 +2541,13 @@ function aiControl(dt){
     const playerSlashing=p.saberState==='out'&&p.slashT<p.slashDur;
     const playerShrink=p.saberState==='shrink',ownShrink=e.saberState==='shrink';
     if(e.dashT>0)e.aiMode='dash';
+    else if(e.chargeReady)e.aiMode='charge'; // full: aim and fire, never wander off
     else if(e.aiMode==='charge'&&e.aiChargeT>0&&d>270)e.aiMode='charge';
     else if(p.charging&&d<850)e.aiMode='orbit'; // do not fly head-on into a charging dash
     else if(ownShrink&&d<430)e.aiMode='evade'; // survive the 2s opening
     else if(playerSlashing&&d<330)e.aiMode='evade';
     else if(playerShrink&&d<560)e.aiMode='attack'; // punish the opening
-    else if(d>540&&(e.chargeCd||0)<=0&&Math.random()<D.chargeProb){e.aiMode='charge';e.aiChargeT=1.45;e.chargeCd=5}
+    else if(d>540&&(e.chargeCd||0)<=0&&Math.random()<D.chargeProb){e.aiMode='charge';e.aiChargeT=1.75;e.aiDashAimT=null;e.chargeCd=5}
     else if(d>390)e.aiMode='approach';
     else if(d<175)e.aiMode=Math.random()<D.aggr?'attack':'orbit';
     else e.aiMode=Math.random()<.62?'attack':'orbit';
@@ -2405,10 +2575,26 @@ function aiControl(dt){
     if(e.stopTurnT>0)updateStopTurn(e,dt);
     else{const desired=Math.atan2(dy,dx),diff=angNorm(desired-e.angle);
       e.angVel+=clamp(diff*12,-D.turn*2.4,D.turn*2.4)*dt}
-    updateCharge(e,true,dt); // auto-fires at 1s once nearly stopped (same as player)
-    if(e.dashT>0)e.aiMode='dash';
-    else if(e.aiMode==='charge'&&e.aiChargeT>0&&d>270)e.aiMode='charge';
-    else if(e.aiChargeT<=0){e.aiMode='approach';cancelCharge(e,true);cancelStopTurn(e);e.braking=false}
+    updateCharge(e,true,dt); // fills in 1s once nearly stopped, then held
+    if(e.chargeReady){
+      // Same rule as the player: aim at the opponent inside the front
+      // 90 degrees (clamped to +-45), show the arrow briefly, then fire.
+      // The short aim delay is the telegraph; it never holds forever.
+      if(e.aiDashAimT==null){
+        e.aiDashAimT=clamp(D.react*.7,.08,.22);
+        e.aiDashAimErr=(Math.random()-.5)*2*D.aimErr;
+      }else e.aiDashAimT-=dt;
+      const lead=clamp(d/DASH_SPEED,0,.45);
+      setChargeAim(e,Math.atan2(p.y+p.vy*lead-e.y,p.x+p.vx*lead-e.x)+e.aiDashAimErr);
+      if(e.aiDashAimT<=0||e.aiChargeT<=.05){
+        const aim=e.chargeAimRaw;
+        e.aiDashAimT=null;
+        if(launchDash(e,aim))e.aiMode='dash';
+      }
+    }else{
+      e.aiDashAimT=null;
+      if(e.aiChargeT<=0){e.aiMode='approach';cancelCharge(e,true);cancelStopTurn(e);e.braking=false}
+    }
     return;
   }
   if(e.stopTurnT>0){cancelStopTurn(e);e.braking=false} // a newer AI decision wins
@@ -2476,36 +2662,62 @@ function updateEnemyEntry(dt){
 
 /* One control law for the local player, the guest's predicted ship, and the
    guest ship simulated authoritatively on the host. inp carries thrust,
-   brake and charge-hold intent; releaseBrake/queuedSlash live on inp. */
+   brake and charge intent: holdStill charges, chargeHeld keeps a full
+   charge held while chargeAim (raw desired direction, clamped in
+   controlShip / launchDash) aims it. releaseBrake/queuedSlash live on inp. */
+function localChargeAim(){
+  const kb=keyboardThrust();
+  if(input.chargeKey&&(kb.x||kb.y))return Math.atan2(kb.y,kb.x);
+  if(input.stickId!==null&&input.stickMag>.18)
+    return Math.atan2(input.stickY,input.stickX);
+  return null;
+}
 function localControlInput(p){
   const kb=keyboardThrust();
   if(kb.x||kb.y)input.releaseBrake=false; // keyboard thrust overrides the release brake
   return{tx:input.stickX+kb.x,ty:input.stickY+kb.y,
     braking:!!(input.brakeAssist||input.releaseBrake||input.keys.shift),brakeHold:!!(input.brakeAssist||input.keys.shift),
     holdStill:!input.chargeNeedsRegrab&&((input.stickId!==null&&!input.stickWasOut&&input.stickMag<.25&&!p.braking)||input.chargeKey),
+    chargeHeld:input.stickId!==null||input.chargeKey,
+    chargeAim:localChargeAim(),
     get releaseBrake(){return input.releaseBrake},set releaseBrake(v){input.releaseBrake=v},
     get queuedSlash(){return input.queuedSlash},set queuedSlash(v){input.queuedSlash=v}};
 }
 function remoteControlInput(){
   const r=NET.remote,stale=performance.now()-r.at>600;
-  if(stale)return{tx:0,ty:0,braking:true,brakeHold:true,holdStill:false,releaseBrake:false,queuedSlash:r.queuedSlash,
+  if(stale)return{tx:0,ty:0,braking:true,brakeHold:true,holdStill:false,
+    chargeHeld:false,chargeAim:null,stale:true,releaseBrake:false,queuedSlash:r.queuedSlash,
     set queuedSlash(v){r.queuedSlash=v}};
   return{tx:r.tx,ty:r.ty,braking:!!(r.brakeAssist||r.releaseBrake||r.shift),brakeHold:!!(r.brakeAssist||r.shift),
     holdStill:!r.chargeNeedsRegrab&&r.holdStill,
+    chargeHeld:!!r.chargeHeld,chargeAim:Number.isFinite(r.chargeAim)?r.chargeAim:null,
     get releaseBrake(){return r.releaseBrake},set releaseBrake(v){r.releaseBrake=v},
     get queuedSlash(){return r.queuedSlash},set queuedSlash(v){r.queuedSlash=v}};
 }
 function controlShip(p,inp,dt,isLocal){
     p.braking=inp.braking;
-    if(isLocal)$('brakeAssist').classList.toggle('on',p.braking&&p.dashT<=0);
+    if(isLocal)$('brakeAssist').classList.toggle('on',
+      p.braking&&p.dashT<=0&&!p.chargeReady);
     if(inp.queuedSlash){
       inp.queuedSlash.t-=dt;
       if(trySlash(p,inp.queuedSlash.aim)||inp.queuedSlash.t<=0)inp.queuedSlash=null;
     }
     const holdStill=inp.holdStill&&!p.braking;
+    // aiming a charging / full charge: raw direction in, clamped here
+    if((p.chargeReady||p.charging)&&Number.isFinite(inp.chargeAim))
+      setChargeAim(p,inp.chargeAim);
+    const chargeUsable=!inp.stale&&!p.dead&&!p.entering&&p.bankT<=0&&
+      p.dashT<=0&&p.wobbleT<=0&&p.saberState!=='shrink';
+    // full charge held by lever / C / remote hold (or briefly after a
+    // remote release, awaiting its reliable dash request): tilting aims
+    // it, it neither thrusts, brakes, nor cancels under normal movement
+    const readyHold=p.chargeReady&&chargeUsable&&(!!inp.chargeHeld||p.chargeGraceT>0);
+    // guest released a hair before the host filled: keep charging briefly
+    const pendingHold=p.pendingDashT>0&&(p.charging||p.chargeT>0)&&chargeUsable;
     // lever released: start the nearer-side turn toward the opponent.
     // Active aim / fresh thrust / charge-hold are newer intent and win.
-    if(p.aiming||holdStill||Math.hypot(inp.tx,inp.ty)>.12)cancelStopTurn(p);
+    if(p.aiming||holdStill||readyHold||pendingHold||Math.hypot(inp.tx,inp.ty)>.12)
+      cancelStopTurn(p);
     else if(inp.releaseBrake)beginStopTurn(p); // dash/bank reserve it until they end
     if(p.bankT>0){
       cancelStopTurn(p);
@@ -2514,11 +2726,39 @@ function controlShip(p,inp,dt,isLocal){
     }else if(p.dashT>0){
       cancelStopTurn(p);
       p.thrustMag=1;updateCharge(p,false,dt);
+    }else if(readyHold){
+      p.braking=false;inp.releaseBrake=false;cancelStopTurn(p);
+      if(!inp.chargeHeld&&p.chargeGraceT>0){
+        p.chargeGraceT-=dt;
+        if(p.chargeGraceT<=0){
+          // dash request never arrived: fire the last aim only if the
+          // release looked like a dash release; a brake release (the
+          // guest had already cancelled locally) cancels instead
+          if(p.chargeGraceFire)launchDash(p,p.chargeAimRaw==null?p.angle:p.chargeAimRaw);
+          else cancelCharge(p,true);
+        }
+      }
+      if(p.chargeReady){
+        const sp=Math.hypot(p.vx,p.vy);
+        if(sp>20)applyThrust(p,-p.vx/sp,-p.vy/sp,dt,BRAKE_ACCEL,7.6,true);
+        else applyThrust(p,0,0,dt,1040,7.8,true);
+        updateCharge(p,true,dt); // stays full while held and aimed
+      }
+      if(isLocal&&input.stickId!==null)setStickVisual();
+    }else if(pendingHold){
+      p.braking=false;inp.releaseBrake=false;cancelStopTurn(p);
+      p.pendingDashT-=dt;
+      const sp=Math.hypot(p.vx,p.vy);
+      if(sp>20)applyThrust(p,-p.vx/sp,-p.vy/sp,dt,BRAKE_ACCEL,7.6,true);
+      else applyThrust(p,0,0,dt,1040,7.8,true);
+      updateCharge(p,true,dt);
+      if(p.chargeReady)launchDash(p,p.pendingDashAim);
+      else if(p.pendingDashT<=0)cancelCharge(p,true);
     }else if(holdStill){
       const sp=Math.hypot(p.vx,p.vy);
       if(sp>20)applyThrust(p,-p.vx/sp,-p.vy/sp,dt,BRAKE_ACCEL,7.6,true);
       else applyThrust(p,0,0,dt,1040,7.8,true);
-      updateCharge(p,true,dt); // fires double-speed straight at 1s once nearly stopped
+      updateCharge(p,true,dt); // full at 1s once nearly stopped, then held
       if(isLocal&&input.stickId!==null)setStickVisual();
     }else if(p.braking){
       updateCharge(p,false,dt);
@@ -2755,17 +2995,64 @@ function drawSaber(s){
       });
       ctx.globalAlpha=1;
     }
-    if(s.charging||s.chargeT>0){
+    if(s.charging||s.chargeT>0||s.chargeReady){
+      const aim=dashAimOf(s);
+      const rawDiff=s.chargeAimRaw==null?0:angNorm(s.chargeAimRaw-s.angle);
+      const clampedOut=Math.abs(rawDiff)>DASH_AIM_LIMIT+.001;
+      if(s.chargeReady){
+        // front 90-degree sector (nose +-45): the dash can be aimed
+        // anywhere inside it. Own ship bright, opponent subdued but
+        // readable -- the direction is telegraphed, no text needed.
+        const own=s.isPlayer,R=172;
+        ctx.globalAlpha=own?.15:.08;ctx.fillStyle='#fde68a';
+        ctx.beginPath();ctx.moveTo(s.x,s.y);
+        ctx.arc(s.x,s.y,R,s.angle-DASH_AIM_LIMIT,s.angle+DASH_AIM_LIMIT);
+        ctx.closePath();ctx.fill();
+        [-1,1].forEach(side=>{
+          const ba=s.angle+side*DASH_AIM_LIMIT;
+          const hitEdge=clampedOut&&Math.sign(rawDiff)===side;
+          ctx.globalAlpha=hitEdge?1:(own?.75:.45);
+          ctx.strokeStyle=hitEdge?'#ffffff':'#fde68a';
+          ctx.lineWidth=hitEdge?5:3;
+          ctx.beginPath();
+          ctx.moveTo(s.x+Math.cos(ba)*60,s.y+Math.sin(ba)*60);
+          ctx.lineTo(s.x+Math.cos(ba)*R,s.y+Math.sin(ba)*R);ctx.stroke();
+        });
+        // clamped dash arrow: stops on the +-45 edge when the lever
+        // points outside, with a stop bar across the arrow tip
+        ctx.globalAlpha=own?.95:.6;ctx.strokeStyle='#fde68a';
+        ctx.lineWidth=own?5:4;ctx.shadowColor='#f59e0b';ctx.shadowBlur=own?14:8;
+        ctx.beginPath();
+        ctx.moveTo(s.x+Math.cos(aim)*88,s.y+Math.sin(aim)*88);
+        ctx.lineTo(s.x+Math.cos(aim)*150,s.y+Math.sin(aim)*150);ctx.stroke();
+        ctx.shadowBlur=0;
+        const tx=s.x+Math.cos(aim)*164,ty=s.y+Math.sin(aim)*164;
+        ctx.fillStyle='#fde68a';ctx.beginPath();
+        ctx.moveTo(tx+Math.cos(aim)*16,ty+Math.sin(aim)*16);
+        ctx.lineTo(tx+Math.cos(aim+2.5)*15,ty+Math.sin(aim+2.5)*15);
+        ctx.lineTo(tx+Math.cos(aim-2.5)*15,ty+Math.sin(aim-2.5)*15);
+        ctx.closePath();ctx.fill();
+        if(clampedOut){
+          const px=Math.cos(aim+Math.PI/2),py=Math.sin(aim+Math.PI/2);
+          ctx.globalAlpha=1;ctx.strokeStyle='#ffffff';ctx.lineWidth=5;
+          ctx.beginPath();
+          ctx.moveTo(tx-px*20,ty-py*20);ctx.lineTo(tx+px*20,ty+py*20);ctx.stroke();
+        }
+        ctx.globalAlpha=1;
+      }
       ctx.strokeStyle='#fde68a';ctx.lineWidth=5;ctx.shadowColor='#f59e0b';ctx.shadowBlur=16;
-      ctx.beginPath();ctx.arc(s.x,s.y,78,-Math.PI/2,-Math.PI/2+TAU*(s.chargeT/CHARGE_TIME));ctx.stroke();
+      ctx.beginPath();ctx.arc(s.x,s.y,78,-Math.PI/2,
+        -Math.PI/2+TAU*clamp(s.chargeT/CHARGE_TIME,0,1));ctx.stroke();
       ctx.shadowBlur=0;
-      // forward chevron: where the double-speed dash will go
-      const a=s.angle,cx=s.x+Math.cos(a)*104,cy=s.y+Math.sin(a)*104;
-      ctx.fillStyle='#fde68a';ctx.beginPath();
-      ctx.moveTo(cx+Math.cos(a)*18,cy+Math.sin(a)*18);
-      ctx.lineTo(cx+Math.cos(a+2.5)*14,cy+Math.sin(a+2.5)*14);
-      ctx.lineTo(cx+Math.cos(a-2.5)*14,cy+Math.sin(a-2.5)*14);
-      ctx.closePath();ctx.fill();
+      if(!s.chargeReady){
+        // chevron while filling: current (pre-)aim, nose by default
+        const cx=s.x+Math.cos(aim)*104,cy=s.y+Math.sin(aim)*104;
+        ctx.fillStyle='#fde68a';ctx.beginPath();
+        ctx.moveTo(cx+Math.cos(aim)*18,cy+Math.sin(aim)*18);
+        ctx.lineTo(cx+Math.cos(aim+2.5)*14,cy+Math.sin(aim+2.5)*14);
+        ctx.lineTo(cx+Math.cos(aim-2.5)*14,cy+Math.sin(aim-2.5)*14);
+        ctx.closePath();ctx.fill();
+      }
     }
   }
   if(s.saberState==='off'){ctx.restore();return} // no blade until the tap thrust
@@ -3268,7 +3555,9 @@ function netConnect(code,role,inviteHost){
     rtt:null,pingTimer:null,connectTimer:null,idleTimer:null,conflictTimer:null,probeTimer:null,
     snapSeq:0,snapAcc:0,inputSeq:0,inputAcc:0,lastSnapSeq:0,lastInputSeq:0,offerAt:0,snapBuf:[],lastSnapAt:0,lastMode:'title',
     rematchMine:false,rematchOpp:false,disconnectTimer:null,helloSent:false,oppInstanceId:null,oppClientId:null,offerTo:null,excludeInstanceId:null,excludeClientId:null,lastAppliedSeq:0,wsReconnects:0,stateSynced:false,pendingDiffs:[],retrack:null,
+    pendingDashAt:0,
     remote:{tx:0,ty:0,brakeAssist:false,releaseBrake:false,shift:false,holdStill:false,
+      chargeHeld:false,chargeAim:null,legacyCharge:false,
       chargeNeedsRegrab:false,queuedSlash:null,at:0}};
   const net=NET;
   net.idleTimer=setInterval(()=>netCheckIdle(net),5000);
@@ -3767,11 +4056,44 @@ function netDcMessage(net,label,data){
   if(net.role==='host'){
     if(m.t==='input'&&label==='fast'){
       if(!Number.isFinite(m.seq)||m.seq<=net.lastInputSeq||m.seq>net.lastInputSeq+100000)return;net.lastInputSeq=m.seq;
-      const r=net.remote;
+      const r=net.remote,prevHoldStill=r.holdStill,prevChargeHeld=r.chargeHeld;
       r.tx=clamp(+m.tx||0,-1,1);r.ty=clamp(+m.ty||0,-1,1);
       r.brakeAssist=!!m.brakeAssist;r.releaseBrake=!!m.releaseBrake;r.shift=!!m.shift;
       r.holdStill=!!m.holdStill;
       if(m.chargeNeedsRegrab===false)r.chargeNeedsRegrab=false;
+      if('chargeHeld' in m){
+        // current client: holdStill dropping while tilting to aim is
+        // NOT a release -- chargeHeld says the lever is still down.
+        // Only the reliable 'dash' act (or grace expiry) fires it.
+        r.legacyCharge=false;
+        r.chargeHeld=!!m.chargeHeld;
+        r.chargeAim=Number.isFinite(m.chargeAim)?angNorm(m.chargeAim):null;
+        if(prevChargeHeld&&!r.chargeHeld&&state.enemy.chargeReady){
+          state.enemy.chargeGraceT=.45; // await the dash act, then last aim
+          // a brake release means the guest never fired locally (their
+          // charge was already cancelled): grace then cancels, not fires
+          state.enemy.chargeGraceFire=!r.releaseBrake;
+        }
+        if(r.chargeHeld){state.enemy.chargeGraceT=0;state.enemy.chargeGraceFire=false}
+        // Guest intent vs host timing offset: tilting to thrust (or
+        // centre-brake) with no aim, or holding after a spent/cancelled
+        // charge, means the guest is NOT holding a charge -- a host-side
+        // full charge must not convert their thrust into an aim/hold.
+        if(r.chargeHeld&&state.enemy.chargeReady&&state.enemy.pendingDashT<=0&&
+           state.enemy.dashT<=0&&
+           (m.chargeNeedsRegrab===true||
+            (!r.holdStill&&r.chargeAim==null&&
+             (Math.hypot(r.tx,r.ty)>.25||r.brakeAssist))))
+          cancelCharge(state.enemy,true);
+      }else{
+        // old client: full charge fired along the nose on tilt/release
+        // on their screen, so mirror exactly that here
+        r.legacyCharge=true;r.chargeHeld=r.holdStill;r.chargeAim=null;
+        if(state.enemy.chargeReady&&
+          (Math.hypot(r.tx,r.ty)>.18||(prevHoldStill&&!r.holdStill&&r.releaseBrake)||
+           m.chargeNeedsRegrab===true)) // old client auto-fired at full
+          launchDash(state.enemy);
+      }
       state.enemy.aiming=!!m.aiming;
       if(Number.isFinite(m.aimAngle))state.enemy.aimAngle=angNorm(m.aimAngle);
       r.at=netNow();
@@ -3781,6 +4103,21 @@ function netDcMessage(net,label,data){
       else if(m.kind==='slash'){
         const aim=Number.isFinite(m.aim)?angNorm(m.aim):e.angle;
         if(!trySlash(e,aim))net.remote.queuedSlash={aim,t:.4};
+      }else if(m.kind==='dash'){
+        // guest released a held charge; host re-clamps to nose +-45,
+        // so no request can dash outside the front sector
+        const aim=Number.isFinite(m.aim)?angNorm(m.aim):e.angle;
+        net.remote.chargeHeld=false;net.remote.releaseBrake=false;
+        if(e.chargeReady)launchDash(e,aim);
+        else if(e.charging||e.chargeT>0){
+          // guest filled before the host (input/start offset can exceed
+          // a hair): finish the host charge, then fire. The .45s window
+          // bounds the wait; the host still requires the full 1s charge.
+          e.pendingDashAim=aim;e.pendingDashT=.45;
+        }
+      }else if(m.kind==='chargeCancel'){
+        cancelCharge(e,true); // pointercancel / blur on the guest
+        net.remote.chargeHeld=false;
       }
     }
     return;
@@ -3795,6 +4132,7 @@ function shipSnap(s){
     saberState:s.saberState,saberT:s.saberT,saberLen:s.saberLen,slashT:s.slashT,slashAim:s.slashAim,
     slashDir:s.slashDir,thrustAngle:s.thrustAngle,aiming:s.aiming,aimAngle:s.aimAngle,
     braking:s.braking,thrustMag:s.thrustMag,nozzle:s.nozzle,chargeT:s.chargeT,charging:s.charging,
+    chargeReady:s.chargeReady,chargeAim:s.chargeAim,chargeAimRaw:s.chargeAimRaw,
     dashT:s.dashT,dashDir:s.dashDir,wobbleT:s.wobbleT,cool:s.cool,invuln:s.invuln,flash:s.flash,
     dead:s.dead,bank:s.bank,bankT:s.bankT,altitude:s.altitude,slashId:s.slashId,deployId:s.deployId,destroyKind:s.destroyKind,
     stopTilt:s.stopTilt||0,stopLift:s.stopLift||0};
@@ -3818,6 +4156,14 @@ function netGuestSendInput(){
     tx:input.stickX+kb.x,ty:input.stickY+kb.y,
     brakeAssist:input.brakeAssist,releaseBrake:input.releaseBrake,shift:!!input.keys.shift,
     holdStill:!input.chargeNeedsRegrab&&((input.stickId!==null&&!input.stickWasOut&&input.stickMag<.25&&!p.braking)||input.chargeKey),
+    // held-charge intent: lever/C still down + raw aimed direction.
+    // The host holds the full charge while chargeHeld, aims with
+    // chargeAim (re-clamped there), and fires on the 'dash' act.
+    chargeHeld:input.stickId!==null||input.chargeKey,
+    // raw aim, or the lever/key direction right now if the tilt has not
+    // been folded into chargeAimRaw yet (input sends before controlShip)
+    chargeAim:(p.charging||p.chargeReady)?
+      (p.chargeAimRaw==null?localChargeAim():p.chargeAimRaw):null,
     chargeNeedsRegrab:input.chargeNeedsRegrab,
     aiming:p.aiming,aimAngle:p.aimAngle});
 }
@@ -3826,6 +4172,8 @@ function applyShipSnap(s,d,keepPos){
   const px=s.x,py=s.y,pvx=s.vx,pvy=s.vy,pang=s.angle;
   const pStop={t:s.stopTurnT,dur:s.stopTurnDur,side:s.stopTurnSide,from:s.stopTurnFrom,
     diff:s.stopTurnDiff,tilt:s.stopTilt,lift:s.stopLift,nozzle:s.nozzle};
+  const localCharge={ready:s.chargeReady,aimRaw:s.chargeAimRaw,
+    dashT:s.dashT,dashDir:s.dashDir};
   const num=(v,a,b,fb)=>Number.isFinite(v)?clamp(v,a,b):fb;
   // whitelist: a snapshot must never overwrite identity/presentation fields
   // (isPlayer, commanderMark, color, trail...) or inject non-finite values.
@@ -3841,7 +4189,11 @@ function applyShipSnap(s,d,keepPos){
   s.thrustAngle=clampSaberAim(s,Number.isFinite(d.thrustAngle)?angNorm(d.thrustAngle):s.angle);
   s.aiming=!!d.aiming;s.aimAngle=Number.isFinite(d.aimAngle)?angNorm(d.aimAngle):s.angle;
   s.braking=!!d.braking;s.thrustMag=num(d.thrustMag,0,1.2,0);s.nozzle=num(d.nozzle,-1,1,0);
-  s.chargeT=num(d.chargeT,0,10,0);s.charging=!!d.charging;
+  s.chargeT=num(d.chargeT,0,CHARGE_TIME,0);s.charging=!!d.charging;
+  s.chargeReady=!!d.chargeReady; // absent (old host) = not held
+  s.chargeAimRaw=Number.isFinite(d.chargeAimRaw)?angNorm(d.chargeAimRaw):null;
+  s.chargeAim=dashAimOf(s); // re-clamp against the snapshot nose
+  if(s.chargeReady){s.chargeT=CHARGE_TIME;s.charging=true}
   s.dashT=num(d.dashT,0,5,0);s.dashDir=Number.isFinite(d.dashDir)?angNorm(d.dashDir):s.angle;
   s.wobbleT=num(d.wobbleT,0,5,0);s.cool=num(d.cool,0,5,0);s.invuln=num(d.invuln,0,5,0);
   s.flash=num(d.flash,0,1,0);s.dead=!!d.dead;
@@ -3850,11 +4202,47 @@ function applyShipSnap(s,d,keepPos){
   s.deployId=Number.isFinite(d.deployId)?Math.max(0,Math.floor(d.deployId)):s.deployId;
   s.destroyKind=d.destroyKind==='thrust'?'thrust':'slash'; // absent (old host) = slash
   s.stopTilt=num(d.stopTilt,-1,1,0);s.stopLift=num(d.stopLift,0,.4,0);
+  // inconsistent snapshot combos never resurrect a held charge: a
+  // dashing / shrinking / banking / wobbling / dead ship holds nothing
+  // (no sector, no charge voice, no second dash on release)
+  if(s.dead||s.dashT>0||s.saberState==='shrink'||s.bankT>0||s.wobbleT>0){
+    s.chargeReady=false;s.charging=false;s.chargeT=0;s.chargeAimRaw=null;
+    s.chargeAim=s.angle;
+  }
   if(keepPos){ // own ship: keep the locally predicted stop pose, host angle still corrects it
     s.x=px;s.y=py;s.vx=pvx;s.vy=pvy;s.angle=pang;
     s.stopTurnT=pStop.t;s.stopTurnDur=pStop.dur;s.stopTurnSide=pStop.side;
     s.stopTurnFrom=pStop.from;s.stopTurnDiff=pStop.diff;
     s.stopTilt=pStop.tilt;s.stopLift=pStop.lift;s.nozzle=pStop.nozzle;
+    // held-charge reconciliation: prediction leads, host confirms
+    const holding=input.stickId!==null||input.chargeKey;
+    const pendingDash=typeof NET!=='undefined'&&NET&&NET.pendingDashAt&&
+      performance.now()-NET.pendingDashAt<650;
+    if(s.dashT>0&&typeof NET!=='undefined'&&NET)NET.pendingDashAt=0;
+    if(localCharge.dashT>0&&s.dashT<=0&&pendingDash&&
+       !s.dead&&s.wobbleT<=0&&s.bankT<=0){
+      // snapshot predates our release: keep the predicted dash instead
+      // of resurrecting the held charge it was fired from
+      s.dashT=localCharge.dashT;s.dashDir=localCharge.dashDir;
+      s.chargeT=0;s.chargeReady=false;s.charging=false;s.chargeAimRaw=null;
+    }else if(holding&&localCharge.ready&&!s.chargeReady&&s.dashT<=0&&
+       !s.dead&&s.wobbleT<=0&&s.bankT<=0&&s.saberState!=='shrink'&&
+       (s.chargeT>.35||s.charging)){
+      // host has not filled yet (or is an old host): keep aiming locally
+      s.chargeReady=true;s.chargeT=CHARGE_TIME;s.charging=true;
+      s.chargeAimRaw=localCharge.aimRaw;s.chargeAim=dashAimOf(s);
+    }else if(holding&&s.chargeReady&&!localCharge.ready&&input.chargeNeedsRegrab){
+      // we already spent/cancelled it locally (slash/deploy): a stale
+      // snapshot must not resurrect the held charge under the same hold
+      s.chargeReady=false;s.chargeT=0;s.charging=false;s.chargeAimRaw=null;
+    }else if(holding&&s.chargeReady){
+      // host confirms full: keep the fresher local aim direction
+      if(localCharge.aimRaw!=null)s.chargeAimRaw=localCharge.aimRaw;
+      s.chargeAim=dashAimOf(s);
+    }else if(holding&&localCharge.ready&&!s.chargeReady&&s.dashT<=0&&
+       s.chargeT===0&&!s.charging){
+      input.chargeNeedsRegrab=true; // host cancelled it (hit/clash/shrink)
+    }
   }
 }
 function netGuestSnapshot(m){
@@ -3881,6 +4269,8 @@ function netGuestApplyMeta(m){
   if((m.mode==='roundEnd'||m.mode==='result')&&prevMode==='fight'&&state.endReason==='TIME UP'&&
      !state.player.dead&&!state.enemy.dead)sTimeUp();
   if(m.mode==='ready'&&prevMode!=='ready'){sReady();toast(m.round>1?'ROUND '+m.round:'READY');showHud(true);bgmStart();
+    // a lever / C held through the round break must not auto-charge
+    if(input.stickId!==null||input.chargeKey)input.chargeNeedsRegrab=true;
     $('result').classList.add('hidden');
     // 新ラウンドは位置もホストに合わせる（予測の残りを消す）
     applyShipSnap(state.player,m.guest,false);applyShipSnap(state.enemy,m.host,false);
@@ -3941,13 +4331,19 @@ function netGuestTick(dt){
     if(isNewSnap){
       const predX=state.player.x,predY=state.player.y,predVx=state.player.vx,predVy=state.player.vy;
       applyShipSnap(state.player,latest.guest,true);
-      const age=clamp((netNow()-buf[buf.length-1].at)/1000,0,.12);
-      const authX=g.x+g.vx*age,authY=g.y+g.vy*age;
-      const err=Math.hypot(authX-predX,authY-predY);
-      const k=err>260?1:1-Math.exp(-dt*16); // 経過時間ベース補正（Hz依存にしない）
-      state.player.x=lerp(predX,authX,k);state.player.y=lerp(predY,authY,k);
-      state.player.vx=lerp(predVx,g.vx,.55);state.player.vy=lerp(predVy,g.vy,.55);
-      state.player.angle=angLerp(state.player.angle,g.angle,1-Math.exp(-dt*22));
+      // just released a held charge: snapshots from before the release
+      // must not drag the predicted dash back to the charge position
+      const pendingDash=net.pendingDashAt&&netNow()-net.pendingDashAt<650&&
+        !(latest.guest.dashT>0)&&!latest.guest.dead&&!(latest.guest.wobbleT>0);
+      if(!pendingDash){
+        const age=clamp((netNow()-buf[buf.length-1].at)/1000,0,.12);
+        const authX=g.x+g.vx*age,authY=g.y+g.vy*age;
+        const err=Math.hypot(authX-predX,authY-predY);
+        const k=err>260?1:1-Math.exp(-dt*16); // 経過時間ベース補正（Hz依存にしない）
+        state.player.x=lerp(predX,authX,k);state.player.y=lerp(predY,authY,k);
+        state.player.vx=lerp(predVx,g.vx,.55);state.player.vy=lerp(predVy,g.vy,.55);
+        state.player.angle=angLerp(state.player.angle,g.angle,1-Math.exp(-dt*22));
+      }
     }
     // 演出は状態変化からローカル生成（爆発・被弾）
     if(isNewSnap){ // 相打ち snapshot: both explode visually, one boom
@@ -4007,6 +4403,7 @@ function netGuestTick(dt){
     controlShip(p,localControlInput(p),dt,true);
     integrate(p,dt);
     $('boostFill').style.width=((p.charging||p.chargeT>0)?(p.chargeT/CHARGE_TIME*100):(18+p.thrustMag*82))+'%';
+    $('boostMeter').classList.toggle('ready',p.dashT>0||p.chargeReady||p.chargeT>=CHARGE_TIME*.98);
     updateBoostAudio(dt);
   }else stopBoostAudio();
   updateChargeAudio(); // guest: own predicted charge + host enemy charge from snapshot
@@ -4071,6 +4468,8 @@ $('retryNetBtn').addEventListener('click',()=>{sUi();netRetry()});
 
 /* test hooks (no gameplay effect) */
 window.__SHIKAKU__={state,input,startMatch,toast,hideToast,fullscreenSupported,isStandaloneDisplay,updateFullscreenBtn,trySlash,deploySaber,checkThrust,updateCharge,launchDash,cancelCharge,
+  clampDashAim,dashAimOf,setChargeAim,DASH_AIM_LIMIT,pointerEnd,chargeKeyDown,chargeKeyUp,clearInput,localControlInput,remoteControlInput,
+  shipSnap,applyShipSnap,netDcMessage,netGuestSendInput,
   beginStopTurn,updateStopTurn,cancelStopTurn,controlShip,aiControl,angNorm,
   update,draw,resetShips,saberFlex,saberPointsAt,saberLengthFactor,checkBladeClash,checkSaber,explodeShip,explodeAggregated,damage,flushDamage,endRound,
   bgmStart,bgmStop,bgmTitle,bgmPause,bgmResume,getBgmMode:()=>bgmMode,getBgmPlaying:()=>bgmPlaying,getBgmStep:()=>bgmStep,
