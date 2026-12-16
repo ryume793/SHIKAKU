@@ -21,7 +21,7 @@ button{font:inherit;color:inherit}
 .hpFill{height:100%;width:100%;transition:width .18s ease}
 #playerHp{background:linear-gradient(90deg,#0891b2,#22d3ee,#a5f3fc)}
 #enemyHp{margin-left:auto;background:linear-gradient(90deg,#fecaca,#ef4444,#991b1b)}
-#score{min-width:76px;text-align:center;font-weight:1000;font-size:22px;letter-spacing:.08em;text-shadow:0 2px 10px #000}
+#score{min-width:118px;text-align:center;font-weight:1000;font-size:22px;letter-spacing:.08em;text-shadow:0 2px 10px #000}
 #timer{font-size:12px;color:#bfdbfe;letter-spacing:.15em}
 #soundBtn{pointer-events:auto;width:42px;height:42px;border-radius:50%;border:1px solid rgba(255,255,255,.35);background:rgba(2,6,23,.62);backdrop-filter:blur(5px);font-size:19px}
 #toast{position:fixed;z-index:7;left:50%;top:24%;transform:translate(-50%,-50%);font-size:clamp(38px,9vw,86px);font-weight:1000;font-style:italic;letter-spacing:.04em;color:#fff;text-shadow:0 0 8px #67e8f9,0 0 28px #0891b2,0 4px 0 rgba(0,0,0,.35);pointer-events:none;opacity:0;white-space:nowrap}
@@ -63,6 +63,10 @@ h1{margin:0;font-size:clamp(48px,11vw,96px);line-height:.9;font-style:italic;fon
 .diff button.sel{background:#e0f2fe;color:#082f49;box-shadow:0 0 18px rgba(34,211,238,.55)}
 .bigBtn{border:0;padding:14px 42px;font-size:clamp(20px,4vw,28px);font-weight:1000;font-style:italic;letter-spacing:.08em;color:#fff;background:linear-gradient(90deg,#be123c,#f43f5e 48%,#0ea5e9);clip-path:polygon(18px 0,100% 0,calc(100% - 18px) 100%,0 100%);box-shadow:0 0 28px rgba(244,63,94,.45);cursor:pointer}
 .bigBtn:active{transform:scale(.96)}
+.modeBtns{display:flex;justify-content:center;gap:12px;flex-wrap:wrap}
+.modeBtns .bigBtn{padding:13px 30px}
+#survivalBtn{background:linear-gradient(90deg,#92400e,#f59e0b 52%,#be123c)}
+#survBest{margin-top:7px;color:#fde68a;font-weight:900;font-size:13px;letter-spacing:.08em}
 .meta{margin-top:11px;font-size:11px;line-height:1.65;color:#cbd5e1}
 .meta a{color:#fde68a;font-weight:800}
 .meta code{font-size:12px;letter-spacing:2px;color:#fff}
@@ -72,7 +76,7 @@ h1{margin:0;font-size:clamp(48px,11vw,96px);line-height:.9;font-style:italic;fon
 #rotate small{display:block;font-size:16px;font-weight:900;letter-spacing:.2em;margin-top:8px}
 @media (max-width:760px){#guide{bottom:auto;top:calc(env(safe-area-inset-top,0px) + 58px);font-size:11px;gap:9px;padding:5px 10px}.stickBase{width:116px;height:116px}.stickNub{width:50px;height:50px}}
 @media (orientation:portrait){#rotate{display:flex}}
-@media (max-height:430px){.panel{padding:8px 18px}.tag{display:none}.how{margin:6px 0}.meta{margin-top:6px;line-height:1.45}h1{font-size:clamp(42px,13vh,72px)}.bigBtn{padding:10px 34px}}
+@media (max-height:430px){.modeBtns .bigBtn{padding:9px 24px}#survBest{margin-top:4px;font-size:12px}.diff{margin:5px 0 8px}.panel{padding:8px 18px}.tag{display:none}.how{margin:6px 0}.meta{margin-top:6px;line-height:1.45}h1{font-size:clamp(42px,13vh,72px)}.bigBtn{padding:10px 34px}}
 @media (prefers-reduced-motion:reduce){#guide .arr{animation:none}#toast.show{animation-duration:.01s}}
 </style>
 </head>
@@ -101,7 +105,8 @@ h1{margin:0;font-size:clamp(48px,11vw,96px);line-height:.9;font-style:italic;fon
     <div class="diff" id="diff">
       <button data-d="0">★</button><button data-d="1" class="sel">★★</button><button data-d="2">★★★</button>
     </div>
-    <button id="startBtn" class="bigBtn">▶ 出撃</button>
+    <div class="modeBtns"><button id="startBtn" class="bigBtn">⚔ 対戦</button><button id="survivalBtn" class="bigBtn">★ 勝ち残り</button></div>
+    <div id="survBest">勝ち残り：ライフ3で何機倒せる？　10機ごとに★指揮官</div>
     <div class="meta">
       <span id="playCount">👥 …</span>　制作：ryuichi umeda　<a href="mailto:november11@muse.ai?subject=SHIKAKU%E3%81%AB%E3%81%A4%E3%81%84%E3%81%A6">✉️ お問い合わせ</a><br>
       <a href="https://muse.ai" target="_blank" rel="noopener">Museを始める</a>　招待コード <code>QAKRNR</code>
@@ -217,10 +222,29 @@ updateSoundBtn();
 /* ---------- game state ---------- */
 const ARENA=980,SHIP_R=44,SABER=272;
 const DIFF=[
- {name:'★',accel:800,turn:4.8,react:.36,slashCd:.92,aimErr:.30,aggr:.5},
- {name:'★★',accel:950,turn:6.2,react:.22,slashCd:.68,aimErr:.16,aggr:.72},
- {name:'★★★',accel:1080,turn:7.6,react:.14,slashCd:.52,aimErr:.08,aggr:.95}
+ {name:'★',accel:800,turn:4.8,react:.36,slashCd:.92,aimErr:.30,aggr:.5,shieldProb:.65,parryProb:.3,chargeProb:.07,slashDelay:.24,speedMul:.92,deployRange:405,slashRange:325},
+ {name:'★★',accel:950,turn:6.2,react:.22,slashCd:.68,aimErr:.16,aggr:.72,shieldProb:.82,parryProb:.6,chargeProb:.14,slashDelay:.12,speedMul:1,deployRange:430,slashRange:345},
+ {name:'★★★',accel:1080,turn:7.6,react:.14,slashCd:.52,aimErr:.08,aggr:.95,shieldProb:.94,parryProb:.88,chargeProb:.24,slashDelay:.05,speedMul:1.06,deployRange:455,slashRange:365}
 ];
+let gameMode='versus'; // 'versus' | 'survival'
+function survivalLevelFor(n){return Math.floor((Math.max(1,n)-1)/10)+1}
+function isCommander(n){return n%10===0}
+function isSuperHard(n){return n>=30} // 30機目から
+function currentDiff(){
+  if(gameMode!=='survival')return DIFF[difficulty];
+  const n=state.surv.current,lv=survivalLevelFor(n),k=lv-1,superK=isSuperHard(n)?1+Math.floor((n-30)/10):0;
+  const d={name:isSuperHard(n)?'SUPER HARD':'Lv'+lv,
+    accel:Math.min(1175,860+k*52+superK*80),turn:Math.min(9.6,5.45+k*.52+superK*.8),
+    react:Math.max(.07,.285*Math.pow(.84,k)*Math.pow(.66,superK)),
+    aimErr:Math.max(.035,.225*Math.pow(.80,k)*Math.pow(.66,superK)),
+    aggr:Math.min(1,.62+k*.075+superK*.12),
+    shieldProb:Math.min(.985,.70+k*.055+superK*.07),parryProb:Math.min(.97,.42+k*.09+superK*.13),
+    chargeProb:Math.min(.38,.09+k*.035+superK*.06),slashDelay:Math.max(.018,.175*Math.pow(.74,k)*Math.pow(.55,superK)),
+    speedMul:Math.min(1.16,.965+k*.04+superK*.055),deployRange:Math.min(510,420+k*14+superK*24),
+    slashRange:Math.min(410,338+k*11+superK*20)};
+  if(isCommander(n)){d.accel+=34;d.turn+=.32;d.react*=.88;d.aimErr*=.9;d.slashDelay*=.85}
+  return d;
+}
 let difficulty=1;
 function makeShip(x,y,angle,color,glow,isPlayer){
   return{x,y,vx:0,vy:0,angle,angVel:0,r:SHIP_R,hp:3,maxHp:3,color,glow,isPlayer,
@@ -228,11 +252,13 @@ function makeShip(x,y,angle,color,glow,isPlayer){
     aimAngle:angle,aiming:false,braking:false,
     saberState:'off',saberT:0,saberLen:0,prevSaberLen:0,thrustAngle:angle,thrustHitDone:false,bladeCd:0,wobbleT:0,
     chargeT:0,chargeReady:false,charging:false,dashT:0,dashDir:angle,
-    cool:0,invuln:0,flash:0,trail:[],dead:false,aiT:0,aiX:0,aiY:0,aiMode:'approach',aiChargeT:0};
+    cool:0,invuln:0,flash:0,trail:[],dead:false,aiT:0,aiX:0,aiY:0,aiMode:'approach',aiChargeT:0,
+    altitude:0,bank:0,bankT:0,bankDur:0,bankSide:1,bankCd:0,bankSpeed:0,entering:0,enterT:0,enterDur:0,enterFrom:null,enterTo:null,commander:false,shadowA:0};
 }
 const state={mode:'title',time:0,roundTime:99,wins:[0,0],shake:0,hitstop:0,slow:0,guideT:0,readyT:0,round:1,
  player:makeShip(-720,0,0,'#1887b9','#28c8ff',true),enemy:makeShip(720,0,Math.PI,'#be2a28','#ff2d28',false),
- particles:[],waves:[],floaters:[],cam:{x:0,y:0,zoom:1},collecting:null,portraitPaused:false,clangCd:0};
+ particles:[],waves:[],floaters:[],cam:{x:0,y:0,zoom:1},collecting:null,portraitPaused:false,clangCd:0,
+ surv:{defeated:0,current:1,level:1,elapsed:0,spawnT:0,best:Math.max(0,parseInt(storageGet('shikaku-survival-best')||'0',10)||0),newRecord:false,counted:false}};
 const stars=[];let seed=1234567;const rnd=()=>{seed=(seed*1664525+1013904223)>>>0;return seed/4294967296};
 for(let i=0;i<340;i++){const a=rnd()*TAU,r=Math.sqrt(rnd())*1500;stars.push({x:Math.cos(a)*r,y:Math.sin(a)*r,s:.6+rnd()*2.1,p:rnd()*TAU})}
 const dust=[];for(let i=0;i<90;i++){const a=rnd()*TAU,r=Math.sqrt(rnd())*ARENA;dust.push({x:Math.cos(a)*r,y:Math.sin(a)*r,s:1+rnd()*2.4})}
@@ -368,9 +394,62 @@ function resetShips(){
   state.cam.x=0;state.cam.y=0;state.roundTime=99;updateHud();
 }
 function startMatch(){
-  audioInit();state.wins=[0,0];state.round=1;state.guideT=7;
+  audioInit();gameMode='versus';state.wins=[0,0];state.round=1;state.guideT=7;
+  $('rematchBtn').textContent='↻ 再戦';
   $('title').classList.add('hidden');$('result').classList.add('hidden');
   startRound(true);
+}
+/* ---------- survival: 勝ち残り ----------
+   One player ship, life 3, no healing. Normal enemies life 1; every 10th is
+   a starred commander with life 3. Beating a commander raises the level for
+   the next ten. From the 30th ship: SUPER HARD. The next enemy flies in
+   without a screen change; player position / life / saber state carry over. */
+function spawnSurvivalEnemy(n){
+  const sv=state.surv,p=state.player;
+  sv.current=n;sv.level=survivalLevelFor(n);sv.counted=false;sv.spawnT=0;
+  const commander=isCommander(n);
+  // enter from far outside the ring, on the side away from the player
+  const pa=Math.hypot(p.x,p.y)>90?Math.atan2(p.y,p.x):Math.PI;
+  const a=pa+Math.PI+(Math.random()-.5)*.75;
+  const from={x:Math.cos(a)*1280,y:Math.sin(a)*1280};
+  const to={x:Math.cos(a)*625,y:Math.sin(a)*625};
+  const superHard=isSuperHard(n);
+  const e=makeShip(from.x,from.y,Math.atan2(p.y-from.y,p.x-from.x),
+    commander?'#92400e':superHard?'#3b0764':'#be2a28',commander||superHard?'#fbbf24':'#ff2d28',false);
+  e.hp=e.maxHp=commander?3:1;e.commander=commander;
+  e.entering=1;e.enterT=0;e.enterDur=commander?1.25:1.02;e.enterFrom=from;e.enterTo=to;
+  e.thrustMag=1;e.invuln=e.enterDur+.25;e.aiT=.25;
+  state.enemy=e;
+  if(commander)toast('★ 指揮官 '+n+'機目');
+  if(isSuperHard(n)&&(n===30||commander))setTimeout(()=>{if(gameMode==='survival'&&state.mode==='fight')toast('SUPER HARD')},820);
+  tone(commander?392:523,.28,'triangle',.1,commander?784:659);
+  updateHud();
+}
+function startSurvival(){
+  audioInit();gameMode='survival';state.guideT=7;state.round=1;state.wins=[0,0];
+  const sv=state.surv;sv.defeated=0;sv.current=1;sv.level=1;sv.elapsed=0;sv.spawnT=0;sv.newRecord=false;sv.counted=false;
+  input.releaseBrake=false;input.brakeAssist=false;input.queuedSlash=null;input.chargeNeedsRegrab=false;
+  state.player=makeShip(-520,0,0,'#1887b9','#28c8ff',true); // life 3, one ship for the whole run
+  state.particles.length=0;state.waves.length=0;state.floaters.length=0;
+  state.cam.x=state.player.x*.55;state.cam.y=0;state.roundTime=0;
+  $('rematchBtn').textContent='↻ もう一度 勝ち残り';
+  $('title').classList.add('hidden');$('result').classList.add('hidden');
+  state.mode='fight';showHud(true);bgmStart();
+  spawnSurvivalEnemy(1);toast('勝ち残り GO!');
+}
+function endSurvival(){
+  const sv=state.surv;
+  state.mode='result';showHud(false);bgmStop();
+  if(sv.defeated>sv.best){sv.best=sv.defeated;sv.newRecord=true;storageSet('shikaku-survival-best',String(sv.best))}
+  $('resultTitle').textContent=sv.defeated+'機 撃破！';
+  $('resultSub').textContent=(sv.newRecord?'★ 新記録！　':'')+'Lv'+sv.level+(isSuperHard(sv.current)?' SUPER HARD':'')+'　BEST '+sv.best+'機';
+  jingle(sv.newRecord);
+  setTimeout(()=>$('result').classList.remove('hidden'),1750);
+  updateSurvBest();
+}
+function updateSurvBest(){
+  const el=$('survBest');if(!el)return;
+  el.textContent='勝ち残り：ライフ3で何機倒せる？　10機ごとに★指揮官'+(state.surv.best>0?'　BEST '+state.surv.best+'機':'');
 }
 function startRound(first=false){
   resetShips();state.mode='ready';state.readyT=first?1.05:.85;showHud(true);bgmStart();
@@ -402,18 +481,28 @@ function updateHud(){
   $('playerHp').style.width=clamp(state.player.hp/state.player.maxHp*100,0,100)+'%';
   $('enemyHp').style.width=clamp(state.enemy.hp/state.enemy.maxHp*100,0,100)+'%';
   $('playerHpLabel').textContent=hpPips(state.player);
-  $('enemyHpLabel').textContent=hpPips(state.enemy);
-  $('score').firstChild.textContent=state.wins[0]+'–'+state.wins[1];
-  $('timer').textContent=Math.max(0,Math.ceil(state.roundTime));
+  if(gameMode==='survival'){
+    const sv=state.surv;
+    $('enemyHpLabel').textContent=(state.enemy.commander?'★ ':'')+hpPips(state.enemy);
+    $('score').firstChild.textContent=sv.defeated+'機撃破';
+    const pos=(sv.current-1)%10+1,pips=pos>=10?'●'.repeat(9)+'★':'●'.repeat(pos-1)+'○'.repeat(10-pos)+'★';
+    $('timer').textContent=sv.current+'機目 Lv'+sv.level+' '+pips+(isSuperHard(sv.current)?' SUPER HARD':'')+'　BEST '+Math.max(sv.best,sv.defeated);
+  }else{
+    $('enemyHpLabel').textContent=hpPips(state.enemy);
+    $('score').firstChild.textContent=state.wins[0]+'–'+state.wins[1];
+    $('timer').textContent=Math.max(0,Math.ceil(state.roundTime));
+  }
 }
 $('diff').addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b)return;difficulty=+b.dataset.d;
   [...$('diff').children].forEach(x=>x.classList.toggle('sel',x===b));audioInit();sUi();
 });
 $('startBtn').addEventListener('click',()=>{sUi();startMatch()});
+$('survivalBtn').addEventListener('click',()=>{sUi();startSurvival()});
+updateSurvBest();
 $('title').addEventListener('pointerdown',e=>{if(!e.target.closest('button,a')){audioInit();sUi();startMatch()}});
-$('rematchBtn').addEventListener('click',()=>{sUi();startMatch()});
-$('titleBtn').addEventListener('click',()=>{state.mode='title';bgmStop();$('result').classList.add('hidden');$('title').classList.remove('hidden');showHud(false);resetShips()});
+$('rematchBtn').addEventListener('click',()=>{sUi();gameMode==='survival'?startSurvival():startMatch()});
+$('titleBtn').addEventListener('click',()=>{gameMode='versus';state.mode='title';bgmStop();$('result').classList.add('hidden');$('title').classList.remove('hidden');showHud(false);resetShips();updateSurvBest()});
 $('copyBtn').addEventListener('click',async e=>{try{await navigator.clipboard.writeText('QAKRNR');e.currentTarget.textContent='コピー済み'}catch(err){}});
 document.addEventListener('contextmenu',e=>e.preventDefault());
 function clearInput(){input.stickId=input.aimId=null;input.queuedSlash=null;input.brakeAssist=false;input.releaseBrake=false;input.chargeNeedsRegrab=false;input.keys={};input.chargeKey=false;cancelCharge(state.player,true);hideStick();hideAim();$('brakeAssist').classList.remove('on')}
@@ -584,7 +673,7 @@ function saberLengthFactor(s){
   return 0;
 }
 function deploySaber(s,aim){
-  if(s.saberState!=='off'||s.wobbleT>0||state.mode!=='fight')return false;
+  if(s.saberState!=='off'||s.wobbleT>0||s.entering||s.dead||s.bankT>0||state.mode!=='fight')return false;
   cancelCharge(s,true);
   aim=s.angle+clamp(angNorm(aim-s.angle),-.7,.7); // thrust fires forward, not backwards/sideways
   s.saberState='thrust';s.saberT=0;s.saberLen=0;s.prevSaberLen=0;
@@ -600,7 +689,10 @@ function deploySaber(s,aim){
 }
 function updateSaber(s,dt){
   s.prevSaberLen=s.saberLen;
-  if(s.saberState!=='off')s.saberT+=dt;
+  // survival: saber state carries over; its 5s/2s clock pauses only while
+  // the next ship is spawning/entering, so the shrink opening is not wasted
+  const paused=gameMode==='survival'&&s.isPlayer&&(state.enemy.entering||state.surv.spawnT>0);
+  if(s.saberState!=='off'&&!paused)s.saberT+=dt;
   if(s.saberState==='thrust'&&s.saberT>=THRUST_DUR){s.saberState='out';s.saberT=0}
   else if(s.saberState==='out'&&s.saberT>=SABER_OUT_TIME){
     s.saberState='shrink';s.saberT=0;if(s.isPlayer)sShrink();
@@ -646,6 +738,7 @@ function saberSegmentAt(s,slashT){
 }
 function saberSegment(s){return saberSegmentAt(s,s.slashT)}
 function trySlash(s,aim){
+  if(s.entering||s.dead||s.bankT>0)return false;
   if(s.saberState!=='out'||s.saberT>SABER_OUT_TIME-.3||s.dashT>0||s.wobbleT>0||s.cool>0||s.slashT<s.slashDur||state.mode!=='fight')return false;
   cancelCharge(s,true);
   // slash centre stays within ±110° of the nose: no backwards slashes
@@ -708,8 +801,8 @@ function explodeShip(s,silent=false){
 }
 function explode(s,scale=1){explodeShip(s)}
 function damage(target,amount,fromX,fromY,label,kind='slash',force=false){
-  if(state.mode!=='fight')return false;
-  if(!force&&target.invuln>0&&amount<3)return false; // brief invuln stops thrust->slash melt; cockpit thrust still kills
+  if(state.mode!=='fight'||target.entering||target.dead)return false; // entering ship cannot be farmed
+  if(!force&&target.invuln>0&&kind!=='thrust')return false; // brief invuln stops slash melt; cockpit thrust always kills
   if(state.collecting){state.collecting.push({target,amount,fromX,fromY,label,kind});return true}
   return applyDamage(target,amount,fromX,fromY,label,kind);
 }
@@ -734,12 +827,31 @@ function flushDamage(){
   const q=state.collecting||[];state.collecting=null;
   q.forEach(d=>applyDamage(d.target,d.amount,d.fromX,d.fromY,d.label,d.kind));
   const pd=state.player.hp<=0,ed=state.enemy.hp<=0;
+  if(gameMode==='survival'){
+    const sv=state.surv;
+    if(ed&&!sv.counted){
+      sv.counted=true;sv.defeated++;explodeShip(state.enemy);
+      state.shake=reduced?2:18;state.slow=Math.max(state.slow,.42);
+      if(sv.defeated>sv.best){sv.best=sv.defeated;sv.newRecord=true;storageSet('shikaku-survival-best',String(sv.best))}
+      updateHud();
+      if(!pd){
+        // no screen change: wreck drifts, next ship flies in shortly.
+        // Player position / life / saber state are untouched and carry over.
+        sv.spawnT=.82;
+        if(isCommander(sv.current))toast('★指揮官 撃破！ Lv UP');
+        else state.floaters.push({x:state.enemy.x,y:state.enemy.y-84,text:'+1　'+sv.defeated+'機',t:0,life:.95,color:'#a5f3fc',big:true});
+      }
+    }
+    if(pd){explodeShip(state.player);state.shake=reduced?2:20;state.slow=Math.max(state.slow,.5);endSurvival()}
+    return;
+  }
   if(pd&&ed)endRound(-1,'相打ち');
   else if(ed)endRound(0);else if(pd)endRound(1);
 }
 /* Thrust deployment hit: only while the blade is shooting out.
    Cockpit contact = one-hit destroy. Hull contact off the cockpit = 1. */
 function checkThrust(attacker,defender){
+  if(attacker.bankT>0)return false;
   if(attacker.saberState!=='thrust'||attacker.thrustHitDone||state.mode!=='fight')return false;
   const steps=12;
   // if the thrust line passes through the cockpit, the beam reaches it through
@@ -771,6 +883,7 @@ function checkThrust(attacker,defender){
 /* Left-stick hold-still charge: 1s, then release/tilt = double-speed straight dash */
 function cancelCharge(s,force=false){if(force||!s.chargeReady){s.chargeT=0;s.chargeReady=false}s.charging=false}
 function updateCharge(s,holdingStill,dt){
+  if(s.bankT>0){s.charging=false;cancelCharge(s,true);return} // no charging mid bank-turn
   if(s.dashT>0||s.wobbleT>0){s.charging=false;if(s.wobbleT>0)cancelCharge(s,true);return}
   const speed=Math.hypot(s.vx,s.vy);
   if(holdingStill&&state.mode==='fight'&&s.saberState!=='shrink'){
@@ -800,6 +913,7 @@ function launchDash(s){
   return true;
 }
 function checkSaber(attacker,defender,dt){
+  if(attacker.bankT>0)return;
   if(attacker.saberState!=='out'||attacker.slashT>=attacker.slashDur||attacker.hitDone)return;
   const steps=10,t0=Math.max(0,attacker.slashT-dt);
   for(let i=0;i<=steps;i++){
@@ -850,6 +964,7 @@ function clangAt(hit,p,e,strength=1){
    harder and the opponent's slash is not consumed — that is the opening. */
 function checkBladeClash(dt){
   const p=state.player,e=state.enemy;
+  if(p.entering||e.entering||p.dead||e.dead||p.bankT>0||e.bankT>0)return; // rolling blade neither attacks nor parries
   state.clangCd=Math.max(0,(state.clangCd||0)-dt);
   if(state.clangCd>0)return;
   if(p.saberLen<.08||e.saberLen<.08)return;
@@ -908,6 +1023,7 @@ function checkBladeClash(dt){
 /* Passive blade vs hull: no HP damage (only thrust/slash damage), but the
    blade is solid — sparks and a shove apart, so nobody flies through it. */
 function checkBladeHull(attacker,defender){
+  if(attacker.entering||defender.entering||attacker.dead||defender.dead||attacker.bankT>0)return;
   if(attacker.saberState!=='out')return; // shrinking blade is not solid: the opening
   if(attacker.slashT<attacker.slashDur||attacker.bladeCd>0||state.clangCd>.05)return;
   const pts=saberPointsAt(attacker,attacker.slashT);
@@ -937,37 +1053,79 @@ function applyThrust(s,tx,ty,dt,accel,turnRate,keepFacing=false){
     s.nozzle=angLerp(s.nozzle,clamp(-diff*.75,-.8,.8),dt*10);
   }else s.nozzle=angLerp(s.nozzle,0,dt*7);
 }
+/* Arena edge: no bounce. The ship climbs, rolls (bank) and carves a wide
+   arc back toward the inside — velocity direction rotates smoothly, speed
+   is mostly kept, control returns in well under a second. Player and CPU
+   share exactly this physics. */
+function startBankTurn(s){
+  const d=Math.hypot(s.x,s.y)||1,nx=s.x/d,ny=s.y/d;
+  const cross=nx*s.vy-ny*s.vx; // tangential momentum picks the turn side
+  s.bankSide=Math.abs(cross)>24?(cross>0?1:-1):(Math.sin(s.angle)*nx-Math.cos(s.angle)*ny>=0?1:-1);
+  const velA=Math.atan2(s.vy,s.vx),target=Math.atan2(ny,nx)+Math.PI+s.bankSide*.66;
+  const turn=Math.abs(angNorm(target-velA));
+  s.bankDur=clamp(turn/4.05,.45,.80);s.bankT=s.bankDur;s.bankCd=1.15;
+  s.bankSpeed=Math.max(430,Math.hypot(s.vx,s.vy));
+  s.dashT=0;cancelCharge(s,true);s.braking=false;if(!s.isPlayer){s.deployDelay=.22;s.slashDelay=.16}
+  if(s.isPlayer){noiseHit(.34,.07,650);tone(320,.34,'sine',.045,760)}
+  else tone(260,.26,'sine',.025,560);
+}
+function updateBankTurn(s,dt){
+  if(s.bankT<=0){s.altitude=Math.max(0,s.altitude-dt*3.2);s.bank=angLerp(s.bank,0,dt*9);return}
+  s.bankT=Math.max(0,s.bankT-dt);
+  const prog=1-s.bankT/s.bankDur,arc=Math.sin(Math.PI*clamp(prog,0,1));
+  s.altitude=arc;s.bank=s.bankSide*1.08*arc; // climb + big roll, level again on exit
+  const d=Math.hypot(s.x,s.y)||1,radial=Math.atan2(s.y,s.x);
+  const target=radial+Math.PI+s.bankSide*.66; // diagonal-inward exit heading
+  const cap=lerp(s.bankSpeed,690,Math.pow(prog,.42)); // dash speed bleeds back to normal in the arc
+  const sp=Math.max(400,Math.min(Math.hypot(s.vx,s.vy)*Math.pow(.96,dt),cap));
+  const velA=Math.atan2(s.vy,s.vx),diff=angNorm(target-velA);
+  const na=velA+clamp(diff,-4.25*dt,4.25*dt); // carve the arc, never reflect
+  s.vx=Math.cos(na)*sp;s.vy=Math.sin(na)*sp;
+  s.angle=angNorm(angLerp(s.angle,na,dt*7));s.angVel=clamp(diff*2.2,-3,3);
+  s.thrustMag=Math.max(s.thrustMag,.88);
+  const vn=(s.vx*s.x+s.vy*s.y)/d;
+  if(s.bankT<=0||(vn<-150&&d<ARENA-130)){s.bankT=0;s.bankCd=Math.max(s.bankCd,.75);
+    const sp2=Math.hypot(s.vx,s.vy);if(sp2>690){s.vx*=690/sp2;s.vy*=690/sp2}}
+}
 function integrate(s,dt){
   const wasDash=s.dashT>0;
   s.dashT=Math.max(0,s.dashT-dt);
   if(wasDash&&s.dashT===0){const sp=Math.hypot(s.vx,s.vy);if(sp>690){s.vx*=690/sp;s.vy*=690/sp}}
   if(s.dashT>0){s.angle=angNorm(angLerp(s.angle,s.dashDir,dt*14));s.angVel*=.4}
   else{s.angVel*=Math.pow(.12,dt);s.angle=angNorm(s.angle+s.angVel*dt)}
-  const drag=s.dashT>0?Math.pow(.985,dt):Math.pow(.90,dt); // dash keeps its double speed
+  s.bankCd=Math.max(0,s.bankCd-dt);
+  updateBankTurn(s,dt);
+  const drag=s.dashT>0?Math.pow(.985,dt):s.bankT>0?1:Math.pow(.90,dt); // dash / bank arc keep speed
   s.vx*=drag;s.vy*=drag;
-  const sp=Math.hypot(s.vx,s.vy),max=s.dashT>0?DASH_SPEED:690;
+  const sp=Math.hypot(s.vx,s.vy),max=s.dashT>0?DASH_SPEED:s.bankT>0?s.bankSpeed:690;
   if(sp>max){const soft=max+(sp-max)*Math.pow(.25,dt);s.vx*=soft/sp;s.vy*=soft/sp}
   s.x+=s.vx*dt;s.y+=s.vy*dt;
   const d=Math.hypot(s.x,s.y);
-  if(d>ARENA-s.r){
-    const nx=s.x/d,ny=s.y/d;s.x=nx*(ARENA-s.r);s.y=ny*(ARENA-s.r);
-    const vn=s.vx*nx+s.vy*ny;
-    if(vn>0){s.vx-=1.72*vn*nx;s.vy-=1.72*vn*ny;s.dashT=0;sparks(s.x,s.y,16,'#bae6fd',260);tone(180,.12,'triangle',.05,90)}
+  if(d>1){
+    const nx=s.x/d,ny=s.y/d,vn=s.vx*nx+s.vy*ny;
+    // start the climb-and-bank arc early enough for the current speed
+    const trigger=ARENA-s.r-clamp(vn*.42,88,430);
+    if(s.bankT<=0&&s.bankCd<=0&&vn>42&&d>trigger)startBankTurn(s);
+    // soft safety only: far outside, bleed outward speed gradually.
+    // No position snap, no velocity reflection — the arc does the turning.
+    if(d>ARENA+86&&vn>0){const cut=Math.min(vn,2500*dt);s.vx-=nx*cut;s.vy-=ny*cut}
+    if(d>ARENA+190){s.x=nx*(ARENA+190);s.y=ny*(ARENA+190)} // unreachable failsafe
   }
   s.cool=Math.max(0,s.cool-dt);s.invuln=Math.max(0,s.invuln-dt);s.flash=Math.max(0,s.flash-dt);
   s.slashT+=dt;updateSaber(s,dt);
-  s.trail.unshift({x:s.x-Math.cos(s.angle)*38,y:s.y-Math.sin(s.angle)*38,t:0,mag:s.thrustMag});
+  s.trail.unshift({x:s.x-Math.cos(s.angle)*38,y:s.y-Math.sin(s.angle)*38,t:0,mag:s.thrustMag,alt:s.altitude});
   if(s.trail.length>24)s.trail.pop();
   s.trail.forEach(p=>p.t+=dt);
 }
 function aiControl(dt){
-  const e=state.enemy,p=state.player,D=DIFF[difficulty];
+  const e=state.enemy,p=state.player,D=currentDiff();
+  if(e.entering||e.dead||e.bankT>0)return; // entry flight / bank arc: no decisions, same as player
   e.aiT-=dt;e.chargeCd=Math.max(0,(e.chargeCd||0)-dt);
   const dx=p.x-e.x,dy=p.y-e.y,d=Math.hypot(dx,dy)||1,ux=dx/d,uy=dy/d;
   const facing=Math.abs(angNorm(Math.atan2(dy,dx)-e.angle));
   const leadAim=Math.atan2(p.y+p.vy*.16-e.y,p.x+p.vx*.16-e.x)+(Math.random()-.5)*2*D.aimErr;
   // react to a player dash / thrust: sidestep, slash-parry, or deploy a blade shield
-  if(p.dashT>0&&e.saberState==='off'&&d<580&&facing<.9&&Math.random()<[.65,.82,.94][difficulty])
+  if(p.dashT>0&&e.saberState==='off'&&d<580&&facing<.9&&Math.random()<D.shieldProb)
     deploySaber(e,Math.atan2(dy,dx)); // blade out: dash-thrust clashes instead of killing
   if((p.dashT>0||p.saberState==='thrust')&&d<620&&e.aiMode!=='charge'){
     const pm=Math.hypot(p.vx,p.vy)||1;
@@ -979,11 +1137,11 @@ function aiControl(dt){
     e.parryCd=Math.max(0,(e.parryCd||0)-dt);
     if(p.saberState==='thrust'&&e.saberState==='out'&&d<430&&e.parryCd<=0){
       e.parryCd=.9; // one parry decision per thrust, not per frame
-      if(Math.random()<[.3,.6,.88][difficulty])trySlash(e,Math.atan2(dy,dx));
+      if(Math.random()<D.parryProb)trySlash(e,Math.atan2(dy,dx));
     }
   }
   // deploy: thrust when in range and roughly facing (cockpit aim with error by difficulty)
-  if(e.saberState==='off'&&e.wobbleT<=0&&d<430&&facing<.55&&e.aiMode!=='charge'&&e.aiMode!=='evade'){
+  if(e.saberState==='off'&&e.wobbleT<=0&&d<D.deployRange&&facing<.55&&e.aiMode!=='charge'&&e.aiMode!=='evade'){
     e.deployDelay=(e.deployDelay==null?D.react:e.deployDelay)-dt;
     if(e.deployDelay<=0){deploySaber(e,leadAim);e.deployDelay=null}
   }else e.deployDelay=null;
@@ -997,7 +1155,7 @@ function aiControl(dt){
     else if(ownShrink&&d<430)e.aiMode='evade'; // survive the 2s opening
     else if(playerSlashing&&d<330)e.aiMode='evade';
     else if(playerShrink&&d<560)e.aiMode='attack'; // punish the opening
-    else if(d>540&&(e.chargeCd||0)<=0&&Math.random()<[.07,.14,.24][difficulty]){e.aiMode='charge';e.aiChargeT=1.45;e.chargeCd=5}
+    else if(d>540&&(e.chargeCd||0)<=0&&Math.random()<D.chargeProb){e.aiMode='charge';e.aiChargeT=1.45;e.chargeCd=5}
     else if(d>390)e.aiMode='approach';
     else if(d<175)e.aiMode=Math.random()<D.aggr?'attack':'orbit';
     else e.aiMode=Math.random()<.62?'attack':'orbit';
@@ -1034,7 +1192,7 @@ function aiControl(dt){
     e.thrustMag=1;return;
   }
   updateCharge(e,false,dt);
-  const desiredSpeed=e.aiMode==='evade'?650:e.aiMode==='attack'?565:465;
+  const desiredSpeed=(e.aiMode==='evade'?650:e.aiMode==='attack'?565:465)*D.speedMul;
   let tx=e.aiX*desiredSpeed-e.vx,ty=e.aiY*desiredSpeed-e.vy;
   const m=Math.hypot(tx,ty)||1;tx/=m;ty/=m;
   const strength=clamp(m/430,.22,1)*(e.aiMode==='orbit'?.78:1);
@@ -1045,12 +1203,13 @@ function aiControl(dt){
     const desired=Math.atan2(dy,dx),diff=angNorm(desired-e.angle);
     e.angVel+=clamp(diff*13,-D.turn*2.6,D.turn*2.6)*dt;
   }
-  if(e.saberState==='out'&&d<345&&facing<.85&&e.cool<=0&&e.aiMode!=='evade'){
-    e.slashDelay=(e.slashDelay==null?[.24,.12,.05][difficulty]:e.slashDelay)-dt;
+  if(e.saberState==='out'&&d<D.slashRange&&facing<.85&&e.cool<=0&&e.aiMode!=='evade'){
+    e.slashDelay=(e.slashDelay==null?D.slashDelay:e.slashDelay)-dt;
     if(e.slashDelay<=0){trySlash(e,Math.atan2(dy,dx)+(Math.random()-.5)*D.aimErr);e.slashDelay=null}
   }else e.slashDelay=null;
 }
 function shipCollision(dt){
+  if(state.player.entering||state.enemy.entering||state.player.dead||state.enemy.dead)return;
   const p=state.player,e=state.enemy,dx=e.x-p.x,dy=e.y-p.y,d=Math.hypot(dx,dy),min=p.r+e.r;
   if(d>0&&d<min){
     const nx=dx/d,ny=dy/d,overlap=(min-d)/2;
@@ -1064,6 +1223,27 @@ function shipCollision(dt){
       state.shake=reduced?1:Math.min(12,4+Math.abs(vn)*.018);
       if(Math.abs(vn)>430)state.floaters.push({x:mx,y:my-42,text:'CRASH',t:0,life:.6,color:'#e0f2fe'}); // hull crash: knockback only, HP is saber-only
     }
+  }
+}
+function updateEnemyEntry(dt){
+  const e=state.enemy;if(!e.entering)return;
+  e.enterT+=dt;const t=clamp(e.enterT/e.enterDur,0,1),ease=1-Math.pow(1-t,3);
+  const px=e.x,py=e.y;
+  e.x=lerp(e.enterFrom.x,e.enterTo.x,ease);e.y=lerp(e.enterFrom.y,e.enterTo.y,ease);
+  if(dt>0){e.vx=(e.x-px)/dt;e.vy=(e.y-py)/dt}
+  e.angle=angNorm(angLerp(e.angle,Math.atan2(state.player.y-e.y,state.player.x-e.x),dt*3.2));
+  e.thrustMag=1;e.altitude=Math.sin(Math.PI*t)*.55;e.bank=Math.sin(Math.PI*t)*.5;
+  e.trail.unshift({x:e.x-Math.cos(e.angle)*38,y:e.y-Math.sin(e.angle)*38,t:0,mag:1,alt:e.altitude});
+  if(e.trail.length>24)e.trail.pop();e.trail.forEach(q=>q.t+=dt);
+  if(t>=1){
+    // never materialise on top of the player: slide the arrival point aside
+    if(dist(e,state.player)<300){
+      const a=Math.atan2(e.y,e.x)+.85;e.enterFrom={x:e.x,y:e.y};
+      e.enterTo={x:Math.cos(a)*625,y:Math.sin(a)*625};e.enterT=0;e.enterDur=.45;return;
+    }
+    e.entering=0;e.altitude=0;e.bank=0;e.vx*=.35;e.vy*=.35;e.invuln=Math.max(e.invuln,.22);e.aiT=.12;
+    state.waves.push({x:e.x,y:e.y,r:26,vr:430,t:0,life:.4,color:e.glow,width:5});
+    updateHud();
   }
 }
 function update(dt){
@@ -1092,10 +1272,15 @@ function update(dt){
   }
   if(state.mode==='result'){
     if(!state.player.dead)integrate(state.player,dt);
-    if(!state.enemy.dead)integrate(state.enemy,dt);
+    if(!state.enemy.dead&&!state.enemy.entering)integrate(state.enemy,dt);
   }
   if(state.mode==='fight'){
-    state.roundTime-=dt;state.guideT=Math.max(0,state.guideT-dt);
+    if(gameMode==='survival'){
+      state.surv.elapsed+=dt;
+      if(state.surv.spawnT>0){state.surv.spawnT-=dt;
+        if(state.surv.spawnT<=0&&state.player.hp>0)spawnSurvivalEnemy(state.surv.defeated+1)}
+    }else state.roundTime-=dt;
+    state.guideT=Math.max(0,state.guideT-dt);
     if(state.guideT===0)$('guide').classList.add('hidden');
     const kb=keyboardThrust();
     let tx=input.stickX+kb.x,ty=input.stickY+kb.y;
@@ -1110,7 +1295,11 @@ function update(dt){
     // left stick pressed and held still (never pushed out) = accelerator charge.
     // Centre-return after pushing out stays reverse-thrust brake, never charge.
     const holdStill=!input.chargeNeedsRegrab&&((input.stickId!==null&&!input.stickWasOut&&input.stickMag<.25&&!p.braking)||input.chargeKey);
-    if(p.dashT>0){
+    if(p.bankT>0){
+      // climbing bank arc: brief, safe loss of thrust control (saber still usable)
+      p.braking=false;p.thrustMag=.9;updateCharge(p,false,dt);
+      if(input.stickId!==null)setStickVisual();
+    }else if(p.dashT>0){
       p.thrustMag=1;updateCharge(p,false,dt);
     }else if(holdStill){
       // charging: reverse thrust holds position; right stick can still aim the nose
@@ -1134,20 +1323,22 @@ function update(dt){
       }else{const mag=clamp(sp/(BRAKE_ACCEL*dt),.3,1);applyThrust(p,-p.vx/sp*mag,-p.vy/sp*mag,dt,BRAKE_ACCEL,7.6,true)}
       if(input.stickId!==null)setStickVisual();
     }else{updateCharge(p,false,dt);applyThrust(p,tx,ty,dt,1040,7.8)}
-    if(p.aiming&&p.dashT<=0){
+    if(p.aiming&&p.dashT<=0&&p.bankT<=0){
       // nose (and emitter) swings toward the held saber direction
       const diff=angNorm(p.aimAngle-p.angle);
       p.angVel+=clamp(diff*15,-20,20)*dt;
     }
     aiControl(dt);
-    integrate(p,dt);integrate(state.enemy,dt);
+    integrate(p,dt);
+    if(state.enemy.entering)updateEnemyEntry(dt);
+    else if(!state.enemy.dead)integrate(state.enemy,dt);
     state.collecting=[];shipCollision(dt);
     checkBladeClash(dt); // saber vs saber first: parries/deflections before damage
     checkThrust(p,state.enemy);checkThrust(state.enemy,p);
     checkSaber(p,state.enemy,dt);checkSaber(state.enemy,p,dt);
     checkBladeHull(p,state.enemy);checkBladeHull(state.enemy,p);
     flushDamage();
-    if(state.roundTime<=0&&state.mode==='fight'){
+    if(gameMode!=='survival'&&state.roundTime<=0&&state.mode==='fight'){
       endRound(p.hp===state.enemy.hp?-1:(p.hp>state.enemy.hp?0:1),'TIME UP');
     }
     updateHud();
@@ -1163,11 +1354,12 @@ function update(dt){
   state.floaters=state.floaters.filter(q=>{q.t+=dt;q.y-=54*dt;return q.t<q.life});
   // camera: midpoint biased to player + velocity look-ahead
   const p=state.player,e=state.enemy;
-  const bias=dist(p,e)>1100?.5:.34;
+  const entering=!!e.entering;
+  const bias=entering?.10:(dist(p,e)>1100?.5:.34); // entry: stay with the player
   const tx=lerp(p.x,(p.x+e.x)/2,bias)+p.vx*.16,ty=lerp(p.y,(p.y+e.y)/2,bias)+p.vy*.16;
   state.cam.x=lerp(state.cam.x,tx,1-Math.pow(.001,dt));
   state.cam.y=lerp(state.cam.y,ty,1-Math.pow(.001,dt));
-  const sep=dist(p,e),speed=Math.hypot(p.vx,p.vy);
+  const sep=entering?Math.min(900,dist(p,e)):dist(p,e),speed=Math.hypot(p.vx,p.vy);
   const targetZoom=clamp(Math.min(W/960,H/560)*clamp(1.12-sep/2400-speed/5200,.72,1.05),Math.min(.46,W/1500),1.08);
   state.cam.zoom=lerp(state.cam.zoom,targetZoom,1-Math.pow(.01,dt));
   state.shake*=Math.pow(.001,dt);if(state.shake<.05)state.shake=0;
@@ -1178,11 +1370,25 @@ function poly(points){ctx.beginPath();points.forEach((p,i)=>i?ctx.lineTo(p[0],p[
 function drawShip(s){
   // trail
   s.trail.forEach((q,i)=>{
-    if(q.mag<.12)return;const a=(1-i/s.trail.length)*.20*q.mag;
-    ctx.globalAlpha=a;ctx.fillStyle=s.glow;ctx.beginPath();ctx.arc(q.x,q.y,15*(1-i/s.trail.length)+3,0,TAU);ctx.fill();
+    if(q.mag<.12)return;const a=(1-i/s.trail.length)*.20*q.mag*(1-(q.alt||0)*.45);
+    ctx.globalAlpha=a;ctx.fillStyle=s.glow;ctx.beginPath();ctx.arc(q.x,q.y,(15*(1-i/s.trail.length)+3)*(1+(q.alt||0)*.55),0,TAU);ctx.fill();
   });ctx.globalAlpha=1;
+  // entering ship: shield ring + inward chevrons, clearly not yet in the fight
+  if(s.entering){
+    ctx.save();ctx.translate(s.x,s.y);
+    ctx.globalAlpha=.55+.3*Math.sin(state.time*10);ctx.strokeStyle=s.glow;ctx.lineWidth=3;
+    ctx.beginPath();ctx.arc(0,0,74+Math.sin(state.time*7)*5,0,TAU);ctx.stroke();
+    ctx.rotate(s.angle);ctx.fillStyle='#fff';
+    [-1,0,1].forEach(k=>{ctx.beginPath();ctx.moveTo(96,k*24);ctx.lineTo(78,k*24-9);ctx.lineTo(78,k*24+9);ctx.closePath();ctx.fill()});
+    ctx.restore();ctx.globalAlpha=1;
+  }
   ctx.save();ctx.translate(s.x,s.y);ctx.rotate(s.angle+(s.wobbleT>0?Math.sin(state.time*42)*.17*(s.wobbleT/.5):0));
-  if(s.invuln>0&&Math.floor(state.time*24)%2===0)ctx.globalAlpha=.55;
+  // climb: ship grows toward camera; bank roll flattens it across the wing axis
+  const alt=s.altitude||0,roll=Math.max(.34,Math.cos(s.bank||0));
+  ctx.transform(1,Math.sin(s.bank||0)*.16,0,1,0,0);
+  ctx.scale(1+alt*.20,(1+alt*.20)*roll);
+  if(s.entering)ctx.globalAlpha=.72;
+  else if(s.invuln>0&&Math.floor(state.time*24)%2===0)ctx.globalAlpha=.55;
   // boost flames from symmetric angled nozzles; nozzle angle steers visibly
   const flame=(x,y,baseAng,len,width)=>{
     if(len<4)return;ctx.save();ctx.translate(x,y);ctx.rotate(baseAng+s.nozzle);
@@ -1206,6 +1412,7 @@ function drawShip(s){
   // no hull shadowBlur: the colony ground shadow (drawShipShadow) does this job
   const bodyGrad=ctx.createLinearGradient(-50,-48,52,48);
   if(s.isPlayer){bodyGrad.addColorStop(0,'#062648');bodyGrad.addColorStop(.42,'#1887b9');bodyGrad.addColorStop(.72,'#40bee1');bodyGrad.addColorStop(1,'#0a3e69')}
+  else if(s.commander){bodyGrad.addColorStop(0,'#451a03');bodyGrad.addColorStop(.42,'#b45309');bodyGrad.addColorStop(.72,'#f59e0b');bodyGrad.addColorStop(1,'#78350f')}
   else{bodyGrad.addColorStop(0,'#460a12');bodyGrad.addColorStop(.42,'#be2a28');bodyGrad.addColorStop(.72,'#e1483a');bodyGrad.addColorStop(1,'#761a1a')}
   poly(hull);ctx.fillStyle=s.flash>0?'#ffffff':bodyGrad;ctx.fill();
   ctx.save();poly(hull);ctx.clip();
@@ -1234,6 +1441,14 @@ function drawShip(s){
   // nose emitter
   ctx.fillStyle='#f8fafc';ctx.beginPath();ctx.arc(48,0,5.5,0,TAU);ctx.fill();
   ctx.fillStyle=s.glow;ctx.beginPath();ctx.arc(48,0,3.2,0,TAU);ctx.fill();
+  if(s.commander){ // ★指揮官 mark, pulsing gold star on the hull
+    ctx.save();ctx.translate(-8,0);ctx.rotate(-s.angle*.0+Math.sin(state.time*3)*.12);
+    ctx.shadowColor='#fbbf24';ctx.shadowBlur=16;ctx.fillStyle='#fde68a';ctx.strokeStyle='#92400e';ctx.lineWidth=1.6;
+    ctx.beginPath();
+    for(let i=0;i<10;i++){const a=-Math.PI/2+i*Math.PI/5,r=i%2?8:19;
+      const x=Math.cos(a)*r,y=Math.sin(a)*r;i?ctx.lineTo(x,y):ctx.moveTo(x,y)}
+    ctx.closePath();ctx.fill();ctx.stroke();ctx.restore();
+  }
   ctx.restore();
   drawSaber(s);
 }
@@ -1379,12 +1594,14 @@ function overColony(x,y){
 /* Ground shadow on the colony plane (parallax .88): offset right-down from
    the ship, fading out over the space gaps so altitude reads clearly. */
 function drawShipShadow(s){
-  const gx=s.x+24-state.cam.x*.12,gy=s.y+34-state.cam.y*.12; // ground-plane coords
+  const alt=s.altitude||0;
+  // climbing (bank turn / entry): shadow drops away, shrinks and fades
+  const gx=s.x+24+alt*86-state.cam.x*.12,gy=s.y+34+alt*118-state.cam.y*.12;
   let cover=0;[[0,0],[44,0],[-44,0],[0,36],[0,-36]].forEach(o=>{if(overColony(gx+o[0],gy+o[1]))cover++});
-  const target=.42*cover/5;
+  const target=.42*cover/5*(1-alt*.78);
   s.shadowA=(s.shadowA||0)+(target-(s.shadowA||0))*.18;
   if(s.shadowA<.012)return;
-  ctx.save();ctx.translate(gx,gy);ctx.rotate(s.angle);ctx.scale(1,.8);
+  ctx.save();ctx.translate(gx,gy);ctx.rotate(s.angle);ctx.scale(1-alt*.34,(1-alt*.34)*.8);
   const g=ctx.createRadialGradient(0,0,8,0,0,66);
   g.addColorStop(0,`rgba(1,4,12,${s.shadowA})`);g.addColorStop(1,'rgba(1,4,12,0)');
   ctx.fillStyle=g;ctx.beginPath();ctx.arc(0,0,66,0,TAU);ctx.fill();
@@ -1444,12 +1661,21 @@ function draw(){
     ctx.fillStyle=i%2?'rgba(254,240,138,.9)':'rgba(186,230,253,.85)';
     ctx.beginPath();ctx.arc(Math.cos(a)*ARENA,Math.sin(a)*ARENA,4.5,0,TAU);ctx.fill();}
   // brighten the nearest boundary arc when the player gets close
-  const pd=Math.hypot(state.player.x,state.player.y);
-  if(state.mode==='fight'&&pd>ARENA-170){
-    const a=Math.atan2(state.player.y,state.player.x);
-    ctx.strokeStyle=`rgba(253,224,71,${.35+.45*(pd-(ARENA-170))/170})`;ctx.lineWidth=6;
-    ctx.beginPath();ctx.arc(0,0,ARENA,a-.5,a+.5);ctx.stroke();
-  }
+  [state.player,state.enemy].forEach(s=>{
+    if(s.dead||s.entering)return;
+    const pd=Math.hypot(s.x,s.y);
+    if(state.mode==='fight'&&pd>ARENA-190){
+      const a=Math.atan2(s.y,s.x);
+      ctx.strokeStyle=`rgba(253,224,71,${.30+.5*clamp((pd-(ARENA-190))/190,0,1)})`;ctx.lineWidth=6;
+      ctx.beginPath();ctx.arc(0,0,ARENA,a-.5,a+.5);ctx.stroke();
+      if(s.bankT>0){ // inward chevrons along the bank arc
+        ctx.fillStyle='rgba(253,224,71,.9)';
+        for(let k=-1;k<=1;k++){const ca=a+k*.34,cx=Math.cos(ca)*(ARENA-46),cy=Math.sin(ca)*(ARENA-46);
+          ctx.save();ctx.translate(cx,cy);ctx.rotate(ca+Math.PI);
+          ctx.beginPath();ctx.moveTo(17,0);ctx.lineTo(-9,-12);ctx.lineTo(-3,0);ctx.lineTo(-9,12);ctx.closePath();ctx.fill();ctx.restore()}
+      }
+    }
+  });
   // enemy direction marker when off-screen-ish
   if(!state.enemy.dead)drawShip(state.enemy);
   if(!state.player.dead)drawShip(state.player);
@@ -1488,7 +1714,7 @@ function draw(){
     const ex=(state.enemy.x-state.cam.x)*state.cam.zoom+W/2,ey=(state.enemy.y-state.cam.y)*state.cam.zoom+H/2;
     if(ex<-30||ex>W+30||ey<-30||ey>H+30){
       const mx=clamp(ex,34,W-34),my=clamp(ey,64,H-34),a=Math.atan2(ey-H/2,ex-W/2);
-      ctx.save();ctx.translate(mx,my);ctx.rotate(a);ctx.fillStyle='#fb7185';
+      ctx.save();ctx.translate(mx,my);ctx.rotate(a);ctx.fillStyle=state.enemy.commander?'#fbbf24':'#fb7185';
       ctx.beginPath();ctx.moveTo(16,0);ctx.lineTo(-10,-11);ctx.lineTo(-5,0);ctx.lineTo(-10,11);ctx.closePath();ctx.fill();ctx.restore();
     }
   }
@@ -1523,7 +1749,7 @@ requestAnimationFrame(frame);
 /* test hooks (no gameplay effect) */
 window.__SHIKAKU__={state,input,startMatch,trySlash,deploySaber,checkThrust,updateCharge,launchDash,cancelCharge,
   update,draw,resetShips,saberFlex,saberPointsAt,saberLengthFactor,checkBladeClash,explodeShip,endRound,
-  CHARGE_TIME,BRAKE_ACCEL,setDifficulty:d=>difficulty=d};
+  CHARGE_TIME,BRAKE_ACCEL,setDifficulty:d=>difficulty=d,startSurvival,spawnSurvivalEnemy,currentDiff,survivalLevelFor,isCommander,isSuperHard,getGameMode:()=>gameMode};
 </script>
 </body>
 </html>
