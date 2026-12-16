@@ -191,6 +191,7 @@ addEventListener('resize',resize);resize();
 /* ---------- audio ---------- */
 let AC=null,master=null,bgmGain=null,soundOn=storageGet('shikaku-sound')!=='0',bgmTimer=null,bgmStep=0,boostNoise=null,boostGain=null;
 let titleGain=null,battleGain=null,fxGain=null,echoSend=null,echoDelay=null,verbSend=null,distRhythm=null,distLead=null;
+let sfxGain=null,sfxDist=null,lastClangAt=-9;const chargeVoices={player:null,enemy:null};
 let bgmMode=null,bgmPlaying=null,bgmNextTime=0,bgmDanger=false;const ksCache={};
 function audioInit(){
   if(AC){if(AC.state!=='running'&&!document.hidden)AC.resume().catch(()=>{});return}
@@ -198,6 +199,16 @@ function audioInit(){
     AC=new (window.AudioContext||window.webkitAudioContext)();
     const comp=AC.createDynamicsCompressor();comp.threshold.value=-16;comp.knee.value=18;comp.ratio.value=6;comp.attack.value=.003;comp.release.value=.24;
     master=AC.createGain();master.gain.value=soundOn?0.72:0;master.connect(comp);comp.connect(AC.destination);
+    /* Combat SFX bus: a little saturation + low-pass so blade impacts have
+       body and grit without turning into a harsh high sine "clang". */
+    sfxGain=AC.createGain();sfxGain.gain.value=.92;sfxGain.connect(master);
+    sfxDist=AC.createGain();
+    const sfxShaper=AC.createWaveShaper(),sfxCurve=new Float32Array(257);
+    for(let i=0;i<257;i++){const x=i/128-1;sfxCurve[i]=Math.tanh(2.35*x)/Math.tanh(2.35)*.82}
+    sfxShaper.curve=sfxCurve;sfxShaper.oversample='2x';
+    const sfxLp=AC.createBiquadFilter();sfxLp.type='lowpass';sfxLp.frequency.value=2850;sfxLp.Q.value=.45;
+    const sfxDistOut=AC.createGain();sfxDistOut.gain.value=.62;
+    sfxDist.connect(sfxShaper);sfxShaper.connect(sfxLp);sfxLp.connect(sfxDistOut);sfxDistOut.connect(sfxGain);
     /* Music buses: bgmGain is the ducking bus (explosions push it down);
        title/battle gains crossfade; fxGain carries echo+reverb returns so
        stopping the music also stops its tail. */
@@ -260,12 +271,53 @@ function duckBgm(){
 /* Sound tells the story instead of text popups. No chirpy rising bleeps:
    whooshes, filtered metal, low thuds and the チュドーン explosion only. */
 const sSlash=(k=1)=>{noiseHit(.2,.105*k,760,'bandpass',0,260);tone(235,.17,'triangle',.026*k,92)};
-const sDeploy=(k=1)=>{noiseHit(.24,.17*k,980,'bandpass',0,240);tone(158,.24,'sine',.15*k,68);tone(430,.15,'triangle',.038*k,170,.018)};
+/* Saber deployment = beam-cannon ignition, not a light whoosh: a crack,
+   a plasma tear that blooms as the blade shoots out, deep recoil, then a
+   short metallic lock ring. Peaks are staggered so it punches through the
+   guitar BGM without rivalling the explosion. */
+const sDeploy=(k=1)=>{
+  const dist=sfxDist||master;
+  noiseHit(.06,.09*k,1900,'bandpass',0,760,dist);                   // ignition crack
+  noiseHit(.24,.11*k,520,'bandpass',0,1900,dist);                   // plasma tear / bloom
+  noiseHit(.2,.07*k,1700,'bandpass',.1,420,dist);                   // blade settles
+  tone(132,.34,'sine',.16*k,42,0,sfxGain||master);                  // recoil thump
+  tone(196,.28,'triangle',.075*k,82,0,dist);                        // body
+  tone(220,.16,'triangle',.034*k,660,.01,dist);                     // rising energy core
+  tone(440,.13,'sine',.012*k,880,.02,dist);
+  noiseHit(.04,.04*k,1200,'bandpass',.145,600,dist);                // fully-out lock
+  tone(392,.16,'triangle',.035*k,370,.145,dist);
+  tone(784,.1,'sine',.012*k,740,.15,dist);
+};
 const sShrink=(k=1)=>{noiseHit(.58,.034*k,430,'lowpass',0,150);tone(238,.56,'sine',.024*k,92)};
-const sDash=(k=1)=>{noiseHit(.5,.15*k,520,'lowpass',0,180);tone(88,.5,'triangle',.075*k,164)};
+const sDash=(k=1)=>{
+  noiseHit(.55,.165*k,900,'bandpass',0,165,sfxDist||master);
+  tone(118,.42,'sine',.19*k,42,0,sfxGain||master);                  // release punch
+  tone(73,.5,'triangle',.085*k,146,0,sfxDist||master);              // drive surge
+};
 const sThrustHit=()=>{noiseHit(.22,.16,1250,'bandpass',0,320);tone(188,.34,'triangle',.16,46);tone(64,.48,'sine',.2,30,.015)};
-const sfxSeq={clang:0,crash:0,scrape:0,bank:0}; // host -> guest sound events via snapshot
-const sClang=()=>{sfxSeq.clang++;noiseHit(.13,.075,1750,'bandpass',0,820);tone(742,.19,'triangle',.075,690);tone(1113,.14,'sine',.042,1010);tone(1480,.09,'sine',.022,1320)};
+const sfxSeq={clang:0,clangK:1,crash:0,scrape:0,bank:0}; // host -> guest sound events via snapshot
+/* Blade-on-blade: heavy energy impact. Low boom + grinding noise carry the
+   violence; inharmonic metal partials sit in the mids (not the old bright
+   742/1113/1480Hz sine stack) and run through saturation. A short audio
+   cooldown stops touching blades becoming a machine-gun of clangs, while
+   sfxSeq still increments so online guests stay in sync. */
+const sClang=(strength=1)=>{
+  sfxSeq.clang++;sfxSeq.clangK=clamp(Number(strength)||1,.45,1.2);
+  if(!AC||!soundOn)return;
+  if(AC.state!=='running'){AC.resume().catch(()=>{});return}
+  if(AC.currentTime-lastClangAt<.15)return;
+  lastClangAt=AC.currentTime;
+  const k=sfxSeq.clangK*(reduced?.85:1),det=1+(Math.random()-.5)*.06,dist=sfxDist||master;
+  noiseHit(.065,.12*k,1900,'bandpass',0,840,dist);                   // contact crack
+  noiseHit(.26,.105*k,950,'bandpass',0,300,dist);                   // energy grind
+  noiseHit(.14,.03*k,1700,'bandpass',.03,560,dist);                 // spark spray
+  tone(112,.38,'sine',.18*k,44,0,sfxGain||master);                  // impact boom
+  tone(188*det,.3,'triangle',.08*k,86,0,dist);                      // blade body
+  tone(587*det,.34,'triangle',.058*k,512*det,0,dist);               // inharmonic metal partials
+  tone(941*det,.24,'sine',.04*k,823*det,.008,dist);
+  tone(1367*det,.14,'sine',.02*k,1180*det,.012,dist);
+  tone(1743*det,.07,'sine',.008*k,1560*det,.016,dist);
+};
 const sHit=received=>received
   ?(noiseHit(.26,.17,390,'lowpass',0,105),tone(104,.36,'triangle',.2,40))
   :(noiseHit(.2,.15,1050,'bandpass',0,300),tone(150,.28,'triangle',.15,52));
@@ -274,6 +326,7 @@ const sScrape=()=>{sfxSeq.scrape++;noiseHit(.16,.055,1350,'bandpass',0,620);tone
 const sTimeUp=()=>{tone(196,.65,'sine',.075,188);tone(294,.5,'sine',.035,286,.02)};
 // チュドーン: a short filtered "chu" tear, then the deep boom and debris rumble.
 function sExplosion(kind='slash'){
+  stopChargeAudio(); // explosion owns the moment; no charge voice underneath
   if(!AC||!soundOn)return;if(AC.state!=='running'){AC.resume().catch(()=>{});return}const t=AC.currentTime,vol=reduced?.45:1;
   duckBgm();
   if(kind==='thrust')noiseHit(.17,.2*vol,2350,'bandpass',0,520); // チュ
@@ -297,6 +350,101 @@ const sSpawn=commander=>{
   if(commander){tone(98,.42,'triangle',.085,92);tone(147,.42,'triangle',.055,139);noiseHit(.34,.055,300,'lowpass')}
   else noiseHit(.3,.045,520,'bandpass',0,190);
 };
+/* Acceleration charge: a continuous turbine/coil voice per ship, driven by
+   chargeT every frame. Low saw + sub + fifth through a rising low-pass,
+   filtered noise, and a pulse LFO that speeds up as the charge fills —
+   spooling machinery, not a cute rising bleep. Player is full level, the
+   opponent quieter/lower so their charge is a warning, not a second lead.
+   Voices are created only while charging and always stopped on cancel,
+   dash, death, mode change, hide/portrait pause, or sound OFF. */
+function stopChargeVoice(key){
+  const v=chargeVoices[key];if(!v)return;chargeVoices[key]=null;
+  if(!AC)return;const t=AC.currentTime;
+  try{
+    v.out.gain.cancelScheduledValues(t);
+    if(AC.state==='running'){
+      v.out.gain.setTargetAtTime(0,t,.025);
+      v.nodes.forEach(n=>{try{n.stop(t+.12)}catch(e){}});
+    }else{ // frozen clock: silence now, or it ghosts when audio resumes
+      v.out.gain.value=0;
+      v.nodes.forEach(n=>{try{n.stop()}catch(e){}});
+    }
+    setTimeout(()=>{try{v.out.disconnect()}catch(e){}},180);
+  }catch(e){}
+}
+function stopChargeAudio(){stopChargeVoice('player');stopChargeVoice('enemy')}
+function makeChargeVoice(isPlayer,p=0,gain=0){
+  const out=AC.createGain();out.gain.value=gain*.65;out.connect(sfxGain||master);
+  const filter=AC.createBiquadFilter();filter.type='lowpass';
+  filter.frequency.value=520+1200*Math.pow(p,1.35);filter.Q.value=1.5;filter.connect(out);
+  const mk=(type,freq,vol)=>{
+    const o=AC.createOscillator(),g=AC.createGain();
+    o.type=type;o.frequency.value=freq;g.gain.value=vol;
+    o.connect(g);g.connect(filter);o.start();return{o,g};
+  };
+  const base=(isPlayer?73.42:65.41)*Math.pow(2,p); // D2->D3 / C2->C3
+  const saw=mk('sawtooth',base,.5),sub=mk('sine',base*.75,.72),fifth=mk('triangle',base*1.5,.3);
+  const len=Math.floor(AC.sampleRate*1.1),buf=AC.createBuffer(1,len,AC.sampleRate),d=buf.getChannelData(0);
+  for(let i=0;i<len;i++)d[i]=Math.random()*2-1;
+  const noise=AC.createBufferSource();noise.buffer=buf;noise.loop=true;
+  const noiseFilter=AC.createBiquadFilter();noiseFilter.type='bandpass';
+  noiseFilter.frequency.value=450+1500*p;noiseFilter.Q.value=1.35;
+  const noiseGain=AC.createGain();noiseGain.gain.value=.06+.28*p;
+  noise.connect(noiseFilter);noiseFilter.connect(noiseGain);noiseGain.connect(out);noise.start();
+  const lfo=AC.createOscillator(),lfoGain=AC.createGain();
+  lfo.type='sine';lfo.frequency.value=4+15*p;lfoGain.gain.value=60+180*p;
+  lfo.connect(lfoGain);lfoGain.connect(filter.frequency);lfo.start();
+  return{out,filter,saw,sub,fifth,noiseFilter,noiseGain,lfo,lfoGain,
+    nodes:[saw.o,sub.o,fifth.o,noise,lfo],progress:p,freq:base,gain,
+    tick:p>=.75?3:p>=.5?2:p>=.25?1:0}; // recreated mid-charge: no tick refire
+}
+let chargeResumeAt=0;
+function updateChargeAudio(){
+  if(AC&&soundOn&&AC.state!=='running'&&!document.hidden&&state.mode==='fight'&&
+     performance.now()-chargeResumeAt>1000){
+    chargeResumeAt=performance.now();AC.resume().catch(()=>{});
+  }
+  const live=!!(AC&&soundOn&&AC.state==='running'&&!document.hidden&&state.mode==='fight');
+  const guestStale=gameMode==='online'&&NET&&NET.role==='guest'&&NET.lastSnapAt&&
+    netNow()-NET.lastSnapAt>700; // frozen snapshot must not drone the enemy charge
+  const bothCharging=live&&state.player&&state.enemy&&
+    state.player.chargeT>.025&&state.enemy.chargeT>.025&&
+    !state.player.dead&&!state.enemy.dead;
+  [['player',state.player,true],['enemy',state.enemy,false]].forEach(([key,s,isPlayer])=>{
+    // Sound follows charge actually accumulated, not merely holding input
+    // while still gliding too fast to charge.
+    const active=live&&s&&!s.dead&&!s.entering&&s.chargeT>.025&&
+      (isPlayer||!guestStale);
+    if(!active){stopChargeVoice(key);return}
+    const p=clamp(s.chargeT/CHARGE_TIME,0,1),t=AC.currentTime;
+    const base=(isPlayer?73.42:65.41)*Math.pow(2,p);      // D2->D3 / C2->C3 spool-up
+    let gain=(isPlayer?.02+.045*p:.009+.021*p)*(s.charging?1:.55);
+    if(!isPlayer&&bothCharging)gain*=.55;                  // combined charge stays bounded
+    let v=chargeVoices[key];
+    if(!v)v=chargeVoices[key]=makeChargeVoice(isPlayer,p,gain);
+    v.progress=p;v.freq=base;v.gain=gain;
+    if(p<.1)v.tick=0;
+    const tick=p>=.75?3:p>=.5?2:p>=.25?1:0;
+    if(tick>v.tick){v.tick=tick;
+      tone([0,180,220,270][tick],.055,'triangle',(isPlayer?.03:.014),null,0,sfxDist||master)}
+    v.saw.o.frequency.setTargetAtTime(base,t,.035);
+    v.sub.o.frequency.setTargetAtTime(base*.75,t,.035);
+    v.fifth.o.frequency.setTargetAtTime(base*1.5,t,.035);
+    v.filter.frequency.setTargetAtTime(520+1200*Math.pow(p,1.35),t,.04);
+    v.noiseFilter.frequency.setTargetAtTime(450+1500*p,t,.04);
+    // noiseGain sits before the voice out gain, so it is scaled up here to
+    // land at roughly .001 -> .02 audible peak instead of vanishing.
+    v.noiseGain.gain.setTargetAtTime((.06+.28*p)*(isPlayer?1:.55),t,.04);
+    v.lfo.frequency.setTargetAtTime(4+15*p,t,.05);
+    v.lfoGain.gain.setTargetAtTime(60+180*p,t,.05);
+    v.out.gain.setTargetAtTime(gain,t,.035);
+  });
+}
+function getChargeAudioState(){
+  const one=key=>{const v=chargeVoices[key];
+    return v?{active:true,progress:v.progress,freq:v.freq,gain:v.gain}:{active:false,progress:0,freq:0,gain:0}};
+  return{player:one('player'),enemy:one('enemy')};
+}
 /* ================= MUSIC =================
    Both themes are reused from SPACE SHOUGI. They were never audio files:
    SPACE SHOUGI synthesizes them with WebAudio from original note data
@@ -535,6 +683,7 @@ function warmKs(){
 }
 function bgmTitle(){bgmStart('title');warmKs()}
 function bgmPause(fade){
+  stopChargeAudio();
   if(bgmTimer){clearInterval(bgmTimer);bgmTimer=null}
   bgmPlaying=null;fadeGain(titleGain,0,fade||.12);fadeGain(battleGain,0,fade||.12);
   fadeGain(fxGain,0,fade||.12);if(boostGain)boostGain.gain.value=0;
@@ -1371,7 +1520,7 @@ function bladeContact(ptsA,ptsB,maxDist){
   return best&&best.d<=maxDist?{x:best.x,y:best.y}:null;
 }
 function clangAt(hit,p,e,strength=1){
-  sClang();sparks(hit.x,hit.y,54,'#ffffff',520);sparks(hit.x,hit.y,30,'#fde68a',640);
+  sClang(.92+.18*strength);sparks(hit.x,hit.y,54,'#ffffff',520);sparks(hit.x,hit.y,30,'#fde68a',640);
   state.waves.push({x:hit.x,y:hit.y,r:12,vr:560,t:0,life:.45,color:'#fff',width:6});
   [p,e].forEach(s=>{const a=Math.atan2(s.y-hit.y,s.x-hit.x);
     s.vx+=Math.cos(a)*195*strength;s.vy+=Math.sin(a)*195*strength;
@@ -1405,7 +1554,7 @@ function checkBladeClash(dt){
   // shrinking blade cannot defend: it sparks and breaks away, attack passes
   const shrinkVsAttack=(p.saberState==='shrink'&&(eSlash||eThrust))||(e.saberState==='shrink'&&(pSlash||pThrust));
   if(shrinkVsAttack){
-    sparks(hit.x,hit.y,40,'#fde68a',560);sClang();
+    sparks(hit.x,hit.y,40,'#fde68a',560);sClang(.72);
     const weak=p.saberState==='shrink'?p:e;
     const a=Math.atan2(weak.y-hit.y,weak.x-hit.x);
     weak.vx+=Math.cos(a)*360;weak.vy+=Math.sin(a)*360;
@@ -1799,6 +1948,7 @@ function update(dt){
     if(boostGain)boostGain.gain.value=soundOn?p.thrustMag*.055:0;
     if(gameMode==='online'&&NET&&NET.role==='host')netHostTick(dt);
   }else if(boostGain)boostGain.gain.value=0;
+  updateChargeAudio();
   // fx
   state.particles=state.particles.filter(q=>{q.t+=dt;q.x+=q.vx*dt;q.y+=q.vy*dt;
     const dr=Math.pow(q.drag==null?.18:q.drag,dt);q.vx*=dr;q.vy*=dr;
@@ -3141,15 +3291,15 @@ function netGuestTick(dt){
       // blade clash / hull crash / scrape / enemy bank: host-judged events
       const fx=latest.sfx,last=net.lastSfx;
       if(fx&&last){
-        if(fx.clang!==last.clang)sClang();
+        if(fx.clang!==last.clang)sClang(fx.clangK);
         if(fx.crash!==last.crash)sCrash();
         if(fx.scrape!==last.scrape)sScrape();
         if(fx.bank!==last.bank){noiseHit(.28,.032,520,'bandpass',0,190);tone(165,.26,'triangle',.018,88)}
       }
     }
     if(isNewSnap){net.appliedOnce=true;
-      if(latest.sfx)net.lastSfx={clang:latest.sfx.clang|0,crash:latest.sfx.crash|0,
-        scrape:latest.sfx.scrape|0,bank:latest.sfx.bank|0}}
+      if(latest.sfx)net.lastSfx={clang:latest.sfx.clang|0,clangK:latest.sfx.clangK,
+        crash:latest.sfx.crash|0,scrape:latest.sfx.scrape|0,bank:latest.sfx.bank|0}}
     buf.splice(0,buf.length-1); // 最新だけ残す（補間は次回分と）
     // 補間用に直前を1つ戻す
     if(a&&a!==buf[0])buf.unshift(a);
@@ -3172,6 +3322,7 @@ function netGuestTick(dt){
     $('boostFill').style.width=((p.charging||p.chargeT>0)?(p.chargeT/CHARGE_TIME*100):(18+p.thrustMag*82))+'%';
     if(boostGain)boostGain.gain.value=soundOn?p.thrustMag*.055:0;
   }else if(boostGain)boostGain.gain.value=0;
+  updateChargeAudio(); // guest: own predicted charge + host enemy charge from snapshot
   if(state.mode==='roundEnd'||state.mode==='result'){
     if(!state.player.dead)integrate(state.player,dt);
     if(!state.enemy.dead)integrate(state.enemy,dt);
@@ -3236,6 +3387,7 @@ window.__SHIKAKU__={state,input,startMatch,trySlash,deploySaber,checkThrust,upda
   beginStopTurn,updateStopTurn,cancelStopTurn,controlShip,aiControl,angNorm,
   update,draw,resetShips,saberFlex,saberPointsAt,saberLengthFactor,checkBladeClash,explodeShip,explodeAggregated,damage,flushDamage,endRound,
   bgmStart,bgmStop,bgmTitle,bgmPause,bgmResume,getBgmMode:()=>bgmMode,getBgmPlaying:()=>bgmPlaying,getBgmStep:()=>bgmStep,
+  sClang,sDeploy,updateChargeAudio,getChargeAudioState,
   CHARGE_TIME,BRAKE_ACCEL,setDifficulty:d=>difficulty=d,startSurvival,spawnSurvivalEnemy,currentDiff,survivalLevelFor,isCommander,isSuperHard,getGameMode:()=>gameMode,netConnect,netLeave,netRematch,netWaitNext,netGuestAction,getNet:()=>NET,netStartOnlineMatch,openOnlinePanel,closeOnlineToTitle,lobbyRoomStates,lobbyEnterRoom,netRetry,getLobby:()=>LOBBY};
 </script>
 </body>
