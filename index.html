@@ -1322,6 +1322,23 @@ function keyboardThrust(){
    (the opening: no slash, no redeploy), then it is gone. Same for CPU.
    Rotating slash = 1 damage (HP 3, three hits destroy). */
 const THRUST_DUR=.16,SABER_OUT_TIME=5,SABER_SHRINK_TIME=2,COCKPIT_R=19;
+/* Saber arc = the blue lines in Umeda's sketch: extensions of the square
+   hull's front edges (nose [50,0] -> side vertices [8,+-48]). The blade may
+   sweep the front/sides inside those lines, never into the rear wedge
+   (ここは×), so it cannot shield everything from behind. Aim/deploy/slash
+   centres stay within +-0.7 rad of the nose and the rotating sweep is
+   +-1.45 rad; saberAngleAt() additionally hard-clamps the live blade to
+   +-SABER_ARC_LIMIT of the CURRENT nose, so a hull that spins during a
+   locked thrust/slash (or an injected online snapshot) can never drag the
+   blade behind the blue lines. CPU and online share these exact clamps. */
+const SABER_AIM_LIMIT=.7,SABER_SWEEP=1.45;
+const SABER_ARC_LIMIT=Math.PI-Math.atan2(48,42); // ~131deg from the nose
+function clampSaberAim(s,aim){
+  return s.angle+clamp(angNorm(aim-s.angle),-SABER_AIM_LIMIT,SABER_AIM_LIMIT);
+}
+function clampSaberAngle(s,a){
+  return s.angle+clamp(angNorm(a-s.angle),-SABER_ARC_LIMIT,SABER_ARC_LIMIT);
+}
 const CHARGE_TIME=1,DASH_TIME=.55,DASH_SPEED=1380; // 1s charge, 2x the usual 690 top speed
 const BRAKE_ACCEL=1950; // reverse-thrust brake: same for player release-brake and CPU stopping
 /* Release-stop pose: while reverse thrust kills the velocity, the ship
@@ -1384,7 +1401,7 @@ function updateStopTurn(s,dt){
   }
   return true;
 }
-function saberOrigin(s){return{x:s.x+Math.cos(s.angle)*42,y:s.y+Math.sin(s.angle)*42}}
+function saberOrigin(s){return{x:s.x+Math.cos(s.angle)*50,y:s.y+Math.sin(s.angle)*50}} // front corner emitter
 function cockpit(s){return{x:s.x+Math.cos(s.angle)*2,y:s.y+Math.sin(s.angle)*2,r:COCKPIT_R}}
 function localPoint(s,x,y){
   const dx=x-s.x,dy=y-s.y,c=Math.cos(-s.angle),sn=Math.sin(-s.angle);
@@ -1411,9 +1428,10 @@ function saberLengthFactor(s){
   return 0;
 }
 function deploySaber(s,aim){
+  if(!Number.isFinite(aim))return false;
   if(s.saberState!=='off'||s.wobbleT>0||s.entering||s.dead||s.bankT>0||state.mode!=='fight')return false;
   cancelCharge(s,true);
-  aim=s.angle+clamp(angNorm(aim-s.angle),-.7,.7); // thrust fires forward, not backwards/sideways
+  aim=clampSaberAim(s,aim); // thrust fires forward, never into the rear wedge
   s.saberState='thrust';s.saberT=0;s.deployId++;s.saberLen=0;s.prevSaberLen=0;
   s.thrustAngle=aim;s.thrustHitDone=false;s.aiming=false;
   // recoil: the beam cannon kicks the ship back a touch
@@ -1441,13 +1459,34 @@ function updateSaber(s,dt){
   s.wobbleT=Math.max(0,s.wobbleT-dt);
 }
 function saberAngleAt(s,slashT){
-  if(s.saberState==='thrust')return s.thrustAngle; // fired direction, locked while it shoots out
-  if(slashT<s.slashDur){
+  let a;
+  if(s.saberState==='thrust')a=s.thrustAngle; // fired direction, locked while it shoots out
+  else if(slashT<s.slashDur){
     const t=clamp(slashT/s.slashDur,0,1),e=1-Math.pow(1-t,2.2);
-    return s.slashAim+s.slashDir*lerp(-1.45,1.45,e);
+    a=s.slashAim+s.slashDir*lerp(-SABER_SWEEP,SABER_SWEEP,e);
   }
-  if(s.aiming&&s.saberState==='out')return s.angle+clamp(angNorm(s.aimAngle-s.angle),-.7,.7);
-  return s.angle+Math.sin(state.time*2.2+(s.isPlayer?0:2))*.035;
+  else if(s.aiming&&s.saberState==='out')a=clampSaberAim(s,s.aimAngle);
+  else a=s.angle+Math.sin(state.time*2.2+(s.isPlayer?0:2))*.035;
+  return clampSaberAngle(s,a); // blue-line hard stop, whatever the hull does
+}
+/* Keep every external blade point out of the rear wedge. The flex bend can
+   push the middle of the blade across a blue line even when the tip angle
+   is legal, so every point is projected back onto the line (no hull
+   exemption: the segment between two projected points then stays on the
+   line instead of cutting through the rear wedge near the root). Drawing
+   and every hit/defence check share these exact points. */
+function pointInSaberArc(s,x,y){
+  const q=localPoint(s,x,y);
+  return 48*q.x+42*Math.abs(q.y)>=2400-1e-6;
+}
+function clampSaberPoint(s,pt){
+  const q=localPoint(s,pt.x,pt.y);
+  const side=q.y<0?-1:1,value=48*q.x+42*Math.abs(q.y);
+  if(value>=2400)return pt; // front/side of the blue line
+  const k=(2400-value)/(48*48+42*42);
+  const lx=q.x+48*k,ly=q.y+side*42*k;
+  const c=Math.cos(s.angle),sn=Math.sin(s.angle);
+  return{x:s.x+lx*c-ly*sn,y:s.y+lx*sn+ly*c,t:pt.t};
 }
 function saberAngle(s){return saberAngleAt(s,s.slashT)}
 function saberFlex(s,slashT){
@@ -1465,7 +1504,7 @@ function saberPointsAt(s,slashT,lenFactor){
   const pts=[];
   for(let i=0;i<=8;i++){
     const t=i/8,u=1-t;
-    pts.push({x:u*u*o.x+2*u*t*cx+t*t*tip.x,y:u*u*o.y+2*u*t*cy+t*t*tip.y,t});
+    pts.push(clampSaberPoint(s,{x:u*u*o.x+2*u*t*cx+t*t*tip.x,y:u*u*o.y+2*u*t*cy+t*t*tip.y,t}));
   }
   return pts;
 }
@@ -1475,11 +1514,13 @@ function saberSegmentAt(s,slashT){
 }
 function saberSegment(s){return saberSegmentAt(s,s.slashT)}
 function trySlash(s,aim){
+  if(!Number.isFinite(aim))return false;
   if(s.entering||s.dead||s.bankT>0)return false;
   if(s.saberState!=='out'||s.saberT>SABER_OUT_TIME-.3||s.dashT>0||s.wobbleT>0||s.cool>0||s.slashT<s.slashDur||state.mode!=='fight')return false;
   cancelCharge(s,true);
-  // slash centre stays within ±110° of the nose: no backwards slashes
-  aim=s.angle+clamp(angNorm(aim-s.angle),-.7,.7);
+  // slash centre within +-0.7 rad of the nose; sweep ends stay inside the
+  // blue lines (0.7+1.45=2.15 rad < SABER_ARC_LIMIT): no rear slashes
+  aim=clampSaberAim(s,aim);
   s.slashAim=aim;s.slashDir*=-1;s.slashT=0;s.hitDone=false;s.slashId++;s.aiming=false;
   s.cool=.8; // same slash interval for player and CPU
   s.vx+=Math.cos(aim)*(s.isPlayer?34:30);s.vy+=Math.sin(aim)*(s.isPlayer?34:30);
@@ -1602,7 +1643,8 @@ function checkThrust(attacker,defender){
   // if the thrust line passes through the cockpit, the beam reaches it through
   // the nose: hull contact on the way must not downgrade it to a graze
   const o=saberOrigin(attacker);
-  const fullLine={x1:o.x,y1:o.y,x2:o.x+Math.cos(attacker.thrustAngle)*SABER,y2:o.y+Math.sin(attacker.thrustAngle)*SABER};
+  const thrustA=clampSaberAngle(attacker,attacker.thrustAngle);
+  const fullLine={x1:o.x,y1:o.y,x2:o.x+Math.cos(thrustA)*SABER,y2:o.y+Math.sin(thrustA)*SABER};
   const cockpitLine=!!segHitsCockpit(fullLine,defender);
   for(let i=0;i<=steps;i++){
     const len=lerp(attacker.prevSaberLen,attacker.saberLen,i/steps);
@@ -1687,12 +1729,19 @@ function bladeContact(ptsA,ptsB,maxDist){
     const a={x1:ptsA[i].x,y1:ptsA[i].y,x2:ptsA[i+1].x,y2:ptsA[i+1].y};
     const b={x1:ptsB[j].x,y1:ptsB[j].y,x2:ptsB[j+1].x,y2:ptsB[j+1].y};
     const cross=segSeg(a,b);
-    if(cross)return cross;
-    const cand=[pointSegDist(a.x1,a.y1,b),pointSegDist(a.x2,a.y2,b),
-                pointSegDist(b.x1,b.y1,a),pointSegDist(b.x2,b.y2,a)];
-    for(const c of cand)if(!best||c.d<best.d)best=c;
+    if(cross)return{x:cross.x,y:cross.y,ax:cross.x,ay:cross.y,bx:cross.x,by:cross.y,d:0};
+    const cand=[
+      {...pointSegDist(a.x1,a.y1,b),ax:a.x1,ay:a.y1},
+      {...pointSegDist(a.x2,a.y2,b),ax:a.x2,ay:a.y2},
+      {...pointSegDist(b.x1,b.y1,a),bx:b.x1,by:b.y1},
+      {...pointSegDist(b.x2,b.y2,a),bx:b.x2,by:b.y2}];
+    for(const c of cand){
+      if(c.ax===undefined){c.ax=c.x;c.ay=c.y}
+      if(c.bx===undefined){c.bx=c.x;c.by=c.y}
+      if(!best||c.d<best.d)best=c;
+    }
   }
-  return best&&best.d<=maxDist?{x:best.x,y:best.y}:null;
+  return best&&best.d<=maxDist?best:null;
 }
 function clangAt(hit,p,e,strength=1){
   sClang(.92+.18*strength);sparks(hit.x,hit.y,54,'#ffffff',520);sparks(hit.x,hit.y,30,'#fde68a',640);
@@ -1710,7 +1759,6 @@ function checkBladeClash(dt){
   const p=state.player,e=state.enemy;
   if(p.entering||e.entering||p.dead||e.dead||p.bankT>0||e.bankT>0)return; // rolling blade neither attacks nor parries
   state.clangCd=Math.max(0,(state.clangCd||0)-dt);
-  if(state.clangCd>0)return;
   if(p.saberLen<.08||e.saberLen<.08)return;
   const steps=8;let hit=null;
   for(let i=0;i<=steps&&!hit;i++){
@@ -1719,9 +1767,29 @@ function checkBladeClash(dt){
     const eT=e.slashT<e.slashDur?lerp(Math.max(0,e.slashT-dt),e.slashT,tt):e.slashT;
     const pLen=p.saberState==='thrust'?lerp(p.prevSaberLen,p.saberLen,tt):p.saberLen;
     const eLen=e.saberState==='thrust'?lerp(e.prevSaberLen,e.saberLen,tt):e.saberLen;
-    hit=bladeContact(saberPointsAt(p,pT,pLen),saberPointsAt(e,eT,eLen),34);
+    const cand=bladeContact(saberPointsAt(p,pT,pLen),saberPointsAt(e,eT,eLen),34);
+    // 34px energy tolerance must not defend the rear wedge: both closest
+    // points have to lie inside BOTH ships' blue lines (an attacker tip
+    // already inside the defender's wedge is not parried from the side).
+    if(cand&&pointInSaberArc(p,cand.ax,cand.ay)&&pointInSaberArc(e,cand.ax,cand.ay)&&
+       pointInSaberArc(p,cand.bx,cand.by)&&pointInSaberArc(e,cand.bx,cand.by))hit=cand;
   }
   if(!hit)return;
+  const pSlash0=p.saberState==='out'&&p.slashT<p.slashDur;
+  const eSlash0=e.saberState==='out'&&e.slashT<e.slashDur;
+  const shrinkVsAttack0=(p.saberState==='shrink'&&(eSlash0||e.saberState==='thrust'))||
+    (e.saberState==='shrink'&&(pSlash0||p.saberState==='thrust'));
+  if(state.clangCd>0){
+    // cooldown silences the clang, it does not open a hole in the blade:
+    // a legal contact still consumes the attack (shrinking blade excepted).
+    if(!shrinkVsAttack0){
+      if(pSlash0)p.hitDone=true;
+      if(eSlash0)e.hitDone=true;
+      if(p.saberState==='thrust'&&e.saberState!=='shrink')p.thrustHitDone=true;
+      if(e.saberState==='thrust'&&p.saberState!=='shrink')e.thrustHitDone=true;
+    }
+    return;
+  }
   state.clangCd=.12;
   const pSlash=p.saberState==='out'&&p.slashT<p.slashDur;
   const eSlash=e.saberState==='out'&&e.slashT<e.slashDur;
@@ -1741,8 +1809,9 @@ function checkBladeClash(dt){
   // thrust vs slash: thrusting ship is knocked sideways and wobbles
   for(const [thr,other,otherSlash] of [[p,e,eSlash],[e,p,pSlash]]){
     if(thr.saberState==='thrust'&&otherSlash){
-      const side=((hit.x-thr.x)*Math.sin(thr.thrustAngle)-(hit.y-thr.y)*Math.cos(thr.thrustAngle))>=0?-1:1;
-      const px=Math.cos(thr.thrustAngle+Math.PI/2)*side,py=Math.sin(thr.thrustAngle+Math.PI/2)*side;
+      const thrA=clampSaberAngle(thr,thr.thrustAngle);
+      const side=((hit.x-thr.x)*Math.sin(thrA)-(hit.y-thr.y)*Math.cos(thrA))>=0?-1:1;
+      const px=Math.cos(thrA+Math.PI/2)*side,py=Math.sin(thrA+Math.PI/2)*side;
       thr.vx+=px*430;thr.vy+=py*430;thr.wobbleT=.5;thr.dashT=0;thr.angVel+=side*3.4;
       thr.thrustHitDone=true; // deflected: this thrust no longer kills/damages
       other.hitDone=true;
@@ -2293,7 +2362,13 @@ function drawSaber(s){
   if(active){
     const t=s.slashT/s.slashDur;
     ctx.globalAlpha=.18*(1-t);ctx.strokeStyle=s.glow;ctx.lineWidth=36;
-    ctx.beginPath();ctx.arc(seg.x1,seg.y1,SABER*.72,s.slashAim+s.slashDir*-1.45,seg.a,s.slashDir<0);ctx.stroke();
+    ctx.beginPath();
+    for(let i=0;i<=16;i++){
+      const bt=s.slashT*i/16,ba=saberAngleAt(s,bt);
+      const bx=seg.x1+Math.cos(ba)*SABER*.72,by=seg.y1+Math.sin(ba)*SABER*.72;
+      i?ctx.lineTo(bx,by):ctx.moveTo(bx,by);
+    }
+    ctx.stroke();
     [.34,.18].forEach((back,k)=>{
       const bt=Math.max(0,s.slashT-back*s.slashDur);
       if(bt<=0)return;
@@ -2321,13 +2396,13 @@ function drawSaber(s){
   if(thrusting){
     // beam-cannon muzzle ring + speed streaks along the thrust
     ctx.strokeStyle='#fff';ctx.lineWidth=3.5;ctx.shadowColor=s.glow;ctx.shadowBlur=20;
-    ctx.beginPath();ctx.arc(seg.x1,seg.y1,20+s.saberLen*22,0,TAU);ctx.stroke();ctx.shadowBlur=0;
+    ctx.beginPath();ctx.arc(seg.x1,seg.y1,20+s.saberLen*22,s.angle-SABER_ARC_LIMIT,s.angle+SABER_ARC_LIMIT);ctx.stroke();ctx.shadowBlur=0;
     ctx.strokeStyle=s.glow;ctx.lineWidth=3;ctx.globalAlpha=.8;
     [-16,16].forEach(off=>{
       const px=Math.cos(seg.a+Math.PI/2)*off,py=Math.sin(seg.a+Math.PI/2)*off;
-      ctx.beginPath();
-      ctx.moveTo(seg.x1+px-Math.cos(seg.a)*80,seg.y1+py-Math.sin(seg.a)*80);
-      ctx.lineTo(seg.x2+px,seg.y2+py);ctx.stroke();
+      const st=clampSaberPoint(s,{x:seg.x1+px,y:seg.y1+py});
+      const en=clampSaberPoint(s,{x:seg.x2+px,y:seg.y2+py});
+      ctx.beginPath();ctx.moveTo(st.x,st.y);ctx.lineTo(en.x,en.y);ctx.stroke();
     });
     ctx.globalAlpha=1;
   }
@@ -2336,9 +2411,23 @@ function drawSaber(s){
 /* Right-stick preview: off = thrust line, out = exact slash sweep */
 function drawAimPreview(){
   const s=state.player;
-  if(!s.aiming||state.mode!=='fight')return;
-  const o=saberOrigin(s),aim=s.angle+clamp(angNorm(s.aimAngle-s.angle),-.7,.7);
+  if(!s.aiming||state.mode!=='fight'||s.bankT>0)return;
+  if(s.saberState==='out'&&s.dashT>0)return; // no slash while dashing
+  const o=saberOrigin(s),aim=clampSaberAim(s,s.aimAngle);
   ctx.save();ctx.lineCap='round';
+  // blue lines (front-edge extensions) + shaded rear wedge: ここは×
+  const b0=s.angle-SABER_ARC_LIMIT,b1=s.angle+SABER_ARC_LIMIT;
+  ctx.globalAlpha=.10;ctx.fillStyle='#f43f5e';
+  ctx.beginPath();ctx.moveTo(o.x,o.y);
+  ctx.arc(o.x,o.y,SABER,b1,b0+TAU,false);ctx.closePath();ctx.fill();
+  ctx.globalAlpha=.75;ctx.strokeStyle='#38bdf8';ctx.lineWidth=3;
+  [b0,b1].forEach(a=>{ctx.beginPath();ctx.moveTo(o.x,o.y);
+    ctx.lineTo(o.x+Math.cos(a)*SABER,o.y+Math.sin(a)*SABER);ctx.stroke()});
+  const rx=o.x+Math.cos(s.angle+Math.PI)*SABER*.62,ry=o.y+Math.sin(s.angle+Math.PI)*SABER*.62;
+  ctx.globalAlpha=.8;ctx.strokeStyle='#fb7185';ctx.lineWidth=4;
+  [[-13,-13,13,13],[-13,13,13,-13]].forEach(l=>{ctx.beginPath();
+    ctx.moveTo(rx+l[0],ry+l[1]);ctx.lineTo(rx+l[2],ry+l[3]);ctx.stroke()});
+  ctx.globalAlpha=1;
   if(s.saberState==='off'){
     const ex=o.x+Math.cos(aim)*SABER,ey=o.y+Math.sin(aim)*SABER;
     ctx.globalAlpha=.85;ctx.strokeStyle='rgba(255,255,255,.9)';ctx.lineWidth=3;ctx.setLineDash([12,9]);
@@ -2349,9 +2438,8 @@ function drawAimPreview(){
   }
   if(s.saberState!=='out'||s.slashT<s.slashDur){ctx.restore();return}
   const dir=-s.slashDir; // trySlash flips direction
-  const a0=aim+dir*-1.45,a1=aim+dir*1.45;
-  if(s.cool>0)ctx.globalAlpha=.35;
-  ctx.globalAlpha=.16;ctx.strokeStyle='#fb7185';ctx.lineWidth=42;
+  const a0=clampSaberAngle(s,aim+dir*-SABER_SWEEP),a1=clampSaberAngle(s,aim+dir*SABER_SWEEP);
+  ctx.globalAlpha=s.cool>0?.06:.16;ctx.strokeStyle='#fb7185';ctx.lineWidth=42;
   ctx.beginPath();ctx.arc(o.x,o.y,SABER*.72,a0,a1,dir<0);ctx.stroke();
   const px=o.x+s.vx*s.slashDur,py=o.y+s.vy*s.slashDur;
   if(Math.hypot(s.vx,s.vy)>160){
@@ -3337,9 +3425,10 @@ function applyShipSnap(s,d,keepPos){
   s.angVel=num(d.angVel,-8,8,0);s.hp=num(d.hp,0,9,s.hp);s.maxHp=num(d.maxHp,1,9,3);
   s.saberState=['off','thrust','out','shrink'].includes(d.saberState)?d.saberState:'off';
   s.saberT=num(d.saberT,0,30,0);s.saberLen=num(d.saberLen,0,1,0);
-  s.slashT=num(d.slashT,0,30,9);s.slashAim=Number.isFinite(d.slashAim)?angNorm(d.slashAim):s.angle;
+  s.slashT=num(d.slashT,0,30,9);
+  s.slashAim=clampSaberAim(s,Number.isFinite(d.slashAim)?angNorm(d.slashAim):s.angle);
   s.slashDir=d.slashDir<0?-1:1;
-  s.thrustAngle=Number.isFinite(d.thrustAngle)?angNorm(d.thrustAngle):s.angle;
+  s.thrustAngle=clampSaberAim(s,Number.isFinite(d.thrustAngle)?angNorm(d.thrustAngle):s.angle);
   s.aiming=!!d.aiming;s.aimAngle=Number.isFinite(d.aimAngle)?angNorm(d.aimAngle):s.angle;
   s.braking=!!d.braking;s.thrustMag=num(d.thrustMag,0,1.2,0);s.nozzle=num(d.nozzle,-1,1,0);
   s.chargeT=num(d.chargeT,0,10,0);s.charging=!!d.charging;
@@ -3417,11 +3506,15 @@ function netGuestTick(dt){
     let a=buf[0],b=buf[buf.length-1];
     for(let i=0;i<buf.length;i++){if(buf[i].at<=renderAt)a=buf[i];if(buf[i].at>=renderAt){b=buf[i];break}}
     const span=Math.max(1,b.at-a.at),f=clamp((renderAt-a.at)/span,0,1);
-    const ea=a.m.host,eb=b.m.host;
+    const clean=(v,lo,hi,fb)=>Number.isFinite(v)?clamp(v,lo,hi):fb;
+    const cleanShip=(d,fb)=>({x:clean(d&&d.x,-1400,1400,fb.x),y:clean(d&&d.y,-1400,1400,fb.y),
+      vx:clean(d&&d.vx,-1600,1600,0),vy:clean(d&&d.vy,-1600,1600,0),
+      angle:Number.isFinite(d&&d.angle)?angNorm(d.angle):fb.angle});
+    const ea=cleanShip(a.m.host,state.enemy),eb=cleanShip(b.m.host,state.enemy);
     const enemyWasDead=state.enemy.dead,playerWasDead=state.player.dead;
     const enemyHp=state.enemy.hp,playerHp=state.player.hp,enemySaber=state.enemy.saberState,enemySlashId=state.enemy.slashId,enemyDeployId=state.enemy.deployId,enemyDashT=state.enemy.dashT,playerSaber=state.player.saberState;
     const firstSnap=isNewSnap&&!net.appliedOnce;
-    if(isNewSnap)applyShipSnap(state.enemy,eb,false);
+    if(isNewSnap)applyShipSnap(state.enemy,b.m.host,false);
     if(a!==b&&state.mode==='fight'){
       state.enemy.x=lerp(ea.x,eb.x,f);state.enemy.y=lerp(ea.y,eb.y,f);
       state.enemy.angle=angLerp(ea.angle,eb.angle,f);
@@ -3430,10 +3523,10 @@ function netGuestTick(dt){
       state.enemy.x=eb.x+eb.vx*age;state.enemy.y=eb.y+eb.vy*age; // 先読み
     }
     // 自機は予測を残し、ホスト確定位置へ滑らかに寄せる（補正）
-    const g=latest.guest;
+    const g=cleanShip(latest.guest,state.player);
     if(isNewSnap){
       const predX=state.player.x,predY=state.player.y,predVx=state.player.vx,predVy=state.player.vy;
-      applyShipSnap(state.player,g,true);
+      applyShipSnap(state.player,latest.guest,true);
       const age=clamp((netNow()-buf[buf.length-1].at)/1000,0,.12);
       const authX=g.x+g.vx*age,authY=g.y+g.vy*age;
       const err=Math.hypot(authX-predX,authY-predY);
@@ -3565,12 +3658,12 @@ $('retryNetBtn').addEventListener('click',()=>{sUi();netRetry()});
 /* test hooks (no gameplay effect) */
 window.__SHIKAKU__={state,input,startMatch,trySlash,deploySaber,checkThrust,updateCharge,launchDash,cancelCharge,
   beginStopTurn,updateStopTurn,cancelStopTurn,controlShip,aiControl,angNorm,
-  update,draw,resetShips,saberFlex,saberPointsAt,saberLengthFactor,checkBladeClash,explodeShip,explodeAggregated,damage,flushDamage,endRound,
+  update,draw,resetShips,saberFlex,saberPointsAt,saberLengthFactor,checkBladeClash,checkSaber,explodeShip,explodeAggregated,damage,flushDamage,endRound,
   bgmStart,bgmStop,bgmTitle,bgmPause,bgmResume,getBgmMode:()=>bgmMode,getBgmPlaying:()=>bgmPlaying,getBgmStep:()=>bgmStep,
   sClang,sDeploy,sDash,sCrash,sThrustHit,sExplosion,duckBgm,duckLevelAt,getAudioLevels,getSfxSeq:()=>({...sfxSeq}),
   getAudioGraph:()=>({master,sfxGain,sfxDist,bgmGain,battleGain,titleGain}),
   updateChargeAudio,getChargeAudioState,
-  CHARGE_TIME,BRAKE_ACCEL,setDifficulty:d=>difficulty=d,startSurvival,spawnSurvivalEnemy,currentDiff,survivalLevelFor,isCommander,isSuperHard,getGameMode:()=>gameMode,netConnect,netLeave,netRematch,netWaitNext,netGuestAction,getNet:()=>NET,netStartOnlineMatch,openOnlinePanel,closeOnlineToTitle,lobbyRoomStates,lobbyEnterRoom,netRetry,getLobby:()=>LOBBY};
+  CHARGE_TIME,BRAKE_ACCEL,SABER_AIM_LIMIT,SABER_SWEEP,SABER_ARC_LIMIT,clampSaberAim,clampSaberAngle,saberAngleAt,setDifficulty:d=>difficulty=d,startSurvival,spawnSurvivalEnemy,currentDiff,survivalLevelFor,isCommander,isSuperHard,getGameMode:()=>gameMode,netConnect,netLeave,netRematch,netWaitNext,netGuestAction,getNet:()=>NET,netStartOnlineMatch,openOnlinePanel,closeOnlineToTitle,lobbyRoomStates,lobbyEnterRoom,netRetry,getLobby:()=>LOBBY};
 </script>
 </body>
 </html>
