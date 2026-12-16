@@ -151,7 +151,7 @@ h1{margin:0;font-size:clamp(48px,11vw,96px);line-height:.9;font-style:italic;fon
     <div id="survBest">勝ち残り：ライフ3で何機倒せる？　10機ごとに★指揮官</div>
     <div id="fullscreenRow"><button id="fullscreenBtn" type="button">⛶ 全画面</button><span id="fullscreenHint" class="hidden">Safariの共有 → ホーム画面に追加 → アイコンから開くと全画面に近い表示になります</span></div>
     <div class="meta">
-      <span id="playCount">👥 …</span>　<span id="buildMarker">SFX v3.1</span>　制作：ryuichi umeda　<a href="mailto:november11@muse.ai?subject=SHIKAKU%E3%81%AB%E3%81%A4%E3%81%84%E3%81%A6">✉️ お問い合わせ</a><br>
+      <span id="playCount">👥 …</span>　<span id="buildMarker">SFX v3.2</span>　制作：ryuichi umeda　<a href="mailto:november11@muse.ai?subject=SHIKAKU%E3%81%AB%E3%81%A4%E3%81%84%E3%81%A6">✉️ お問い合わせ</a><br>
       <a href="https://muse.ai" target="_blank" rel="noopener">Museを始める</a>　招待コード <code>QAKRNR</code>
       <button class="copyBtn" id="copyBtn" type="button">コピー</button>　Settings &gt; Redeem token（48時間以内）
     </div>
@@ -206,11 +206,11 @@ function resize(){
 addEventListener('resize',resize);resize();
 
 /* ---------- audio ---------- */
-let AC=null,master=null,bgmGain=null,soundOn=storageGet('shikaku-sound')!=='0',bgmTimer=null,bgmStep=0,boostNoise=null,boostGain=null;
+let AC=null,master=null,bgmGain=null,soundOn=storageGet('shikaku-sound')!=='0',bgmTimer=null,bgmStep=0,boostVoice=null;
 let titleGain=null,battleGain=null,fxGain=null,echoSend=null,echoDelay=null,verbSend=null,distRhythm=null,distLead=null;
 let sfxGain=null,sfxDist=null,lastClangAt=-9,lastClangTickAt=-9,lastCrashAt=-9;const chargeVoices={player:null,enemy:null};
 let windowFocused=!(document.hasFocus&&!document.hasFocus()); // blur stops charge voices even while still visible
-/* SFX v3.1 (clash arc; v2 hierarchy/buses retained) + peak budget.
+/* SFX v3.2 (boost jet voice; v3.1 clash arc + hierarchy/buses retained) + peak budget.
    Title/opening music is deliberately pulled well under battle level:
    titleGain was effectively 1.0 while battle is .44. The coherent
    peak (~.27 at master) never reached the -3dB limiter; the slight
@@ -298,12 +298,7 @@ function audioInit(){
       inp.connect(sh);sh.connect(lp);lp.connect(out);out.connect(battleGain);return inp;
     };
     distRhythm=makeDist(2.1,3200,.82);distLead=makeDist(2.9,4200,.78);
-    const len=AC.sampleRate*1.2,buf=AC.createBuffer(1,len,AC.sampleRate),d=buf.getChannelData(0);
-    for(let i=0;i<len;i++)d[i]=Math.random()*2-1;
-    boostNoise=AC.createBufferSource();boostNoise.buffer=buf;boostNoise.loop=true;
-    const f=AC.createBiquadFilter();f.type='bandpass';f.frequency.value=520;f.Q.value=.65;
-    boostGain=AC.createGain();boostGain.gain.value=0;
-    boostNoise.connect(f);f.connect(boostGain);boostGain.connect(master);boostNoise.start();
+    boostVoice=makeBoostVoice();
   }catch(e){AC=null}
 }
 function tone(freq,dur=.16,type='sine',vol=.12,slideTo=null,delay=0,bus=null,attack=.012){
@@ -571,6 +566,196 @@ const sSpawn=commander=>{
   if(commander){const d=sfxDist||master;tone(98,.42,'sawtooth',.065,104,0,d,.06);tone(147,.42,'sawtooth',.042,155,0,d,.06);noiseHit(.34,.06,380,'lowpass',0,180,d)}
   else noiseHit(.3,.04,520,'bandpass',0,190);
 };
+
+/* Boost jet voice (SFX v3.2): the movement sound is a proper thruster,
+   not one fixed band of hiss whose volume follows thrustMag. Four
+   resident layers, created once in audioInit and only ever driven
+   through AudioParams (no per-frame nodes, no .gain.value zipper):
+     roar   pink noise -> lowpass   low pressure / body
+     tear   noise -> bandpass       the ripping jet edge, moves most
+     engine saw stack -> lowpass    machinery growl (saw only: no round
+                                    sine/triangle pitch-drop "pon-pon")
+     air    noise -> bandpass       speed only, so coasting on inertia
+                                    still whispers after thrust stops
+   plus a short noise "puff" on thrust / reverse-thrust onset.
+   Dry into sfxGain (never the saturation bus: resident noise through
+   tanh would intermodulate with clash/deploy and flatten the hierarchy;
+   no echo/reverb send either, so nothing lingers after the fight).
+   Every band stays <=2600Hz behind a 3200Hz lowpass, Q<=.85, so it is
+   strong without being piercing. Peak budget: internal layer sum .86,
+   env <=.115 normal / .13 dash -> ~.10/.13 at the sfx bus (+air <=.022),
+   under charge and far under clash/explosion; BGM is never ducked by
+   boost (a resident duck would pump), separation is by band. */
+const boostState={mode:'idle',load:0,env:0,f0:54,tearFreq:620,roarFreq:340,
+  airGain:0,peak:0,internalSum:.86,prevLoad:0,prevMode:'idle',puffCd:0,
+  fatigueT:0,roarMul:1,tearMul:1,prevVx:0,prevVy:0,puffPeak:0};
+function boostNoiseBuffer(sec,pink){
+  const len=Math.floor(AC.sampleRate*sec),buf=AC.createBuffer(1,len,AC.sampleRate),d=buf.getChannelData(0);
+  let b0=0,b1=0,b2=0,b3=0,b4=0,b5=0,b6=0,peak=0;
+  for(let i=0;i<len;i++){
+    const w=Math.random()*2-1;let v=w;
+    if(pink){ // Paul Kellet pink-noise approximation
+      b0=.99886*b0+w*.0555179;b1=.99332*b1+w*.0750759;b2=.96900*b2+w*.1538520;
+      b3=.86650*b3+w*.3104856;b4=.55000*b4+w*.5329522;b5=-.7616*b5-w*.0168980;
+      v=(b0+b1+b2+b3+b4+b5+b6+w*.5362)*.11;b6=w*.115926;
+    }
+    d[i]=v;peak=Math.max(peak,Math.abs(v));
+  }
+  const norm=peak>0?.9/peak:1,fade=Math.min(len>>2,Math.floor(AC.sampleRate*.06));
+  for(let i=0;i<len;i++)d[i]*=norm;
+  for(let i=0;i<fade;i++){const u=i/fade;d[i]=d[i]*u+d[len-fade+i]*(1-u)} // seamless loop
+  return buf;
+}
+function makeBoostVoice(){
+  const out=AC.createBiquadFilter();out.type='lowpass';out.frequency.value=3200;out.Q.value=.45;
+  out.connect(sfxGain||master);
+  const bus=AC.createGain();bus.gain.value=0;bus.connect(out);
+  const layer=(buf,type,freq,q,gain,dest)=>{
+    const src=AC.createBufferSource();src.buffer=buf;src.loop=true;
+    const f=AC.createBiquadFilter();f.type=type;f.frequency.value=freq;f.Q.value=q;
+    const g=AC.createGain();g.gain.value=gain;
+    src.connect(f);f.connect(g);g.connect(dest);src.start();
+    return{src,f,g};
+  };
+  const roarBuf=boostNoiseBuffer(2.4,true),tearBuf=boostNoiseBuffer(1.7,false);
+  const roar=layer(roarBuf,'lowpass',340,.55,.30,bus);
+  const tear=layer(tearBuf,'bandpass',620,.85,.20,bus);
+  const engFilter=AC.createBiquadFilter();engFilter.type='lowpass';
+  engFilter.frequency.value=520;engFilter.Q.value=.6;
+  const engMix=AC.createGain();engMix.gain.value=1;
+  engFilter.connect(engMix);engMix.connect(bus);
+  const oscs=[[1,.15],[1.007,.07],[2.003,.09],[2.99,.05]].map(([mul,vol])=>{
+    const o=AC.createOscillator(),g=AC.createGain();
+    o.type='sawtooth';o.frequency.value=54*mul;g.gain.value=vol;
+    o.connect(g);g.connect(engFilter);o.start();return{o,mul};
+  });
+  const air=layer(tearBuf,'bandpass',2100,.55,0,out);   // bypasses env
+  const puff=layer(roarBuf,'bandpass',500,.7,0,out);    // onset transient only
+  return{out,bus,roar,tear,engFilter,engMix,oscs,air,puff};
+}
+function boostPuff(peak,from,to){
+  const v=boostVoice;if(!v||!AC||AC.state!=='running')return;
+  const t=AC.currentTime;
+  v.puff.f.frequency.cancelScheduledValues(t);
+  v.puff.f.frequency.setValueAtTime(from,t);
+  v.puff.f.frequency.exponentialRampToValueAtTime(Math.max(60,to),t+.12);
+  v.puff.g.gain.cancelScheduledValues(t);
+  v.puff.g.gain.setValueAtTime(0,t);
+  v.puff.g.gain.linearRampToValueAtTime(peak,t+.018); // soft attack: pressure, not a click
+  v.puff.g.gain.exponentialRampToValueAtTime(.0001,t+.128);
+  boostState.puffPeak=peak;
+}
+function stopBoostAudio(){
+  boostState.mode='idle';boostState.load=0;boostState.env=0;boostState.airGain=0;
+  boostState.peak=0;boostState.prevLoad=0;boostState.prevMode='idle';boostState.fatigueT=0;
+  const v=boostVoice;if(!v||!AC)return;
+  if(AC.state==='running'){const t=AC.currentTime;
+    v.bus.gain.setTargetAtTime(0,t,.035);
+    v.air.g.gain.setTargetAtTime(0,t,.035);
+    v.puff.g.gain.setTargetAtTime(0,t,.02);
+  }else{ // frozen clock: silence now, or it ghosts on resume
+    v.bus.gain.value=0;v.air.g.gain.value=0;v.puff.g.gain.value=0;
+  }
+}
+function updateBoostAudio(dt=1/60){
+  if(document.hasFocus)windowFocused=!!document.hasFocus(); // missed blur/focus self-heals
+  const p=state.player;
+  const live=!!(AC&&boostVoice&&soundOn&&AC.state==='running'&&!document.hidden&&
+    windowFocused&&state.mode==='fight'&&p&&!p.dead);
+  if(!live){stopBoostAudio();return}
+  dt=clamp(dt,.001,.1);
+  const sp=Math.hypot(p.vx,p.vy),speedN=sp/690;
+  const align=(sp>40&&p.thrustMag>.05)?(p.thrustX*p.vx+p.thrustY*p.vy)/(p.thrustMag*sp):0;
+  // acceleration actually felt this frame (stick slam, turn bite), capped
+  const accelN=clamp(Math.hypot(p.vx-boostState.prevVx,p.vy-boostState.prevVy)/dt/1400,0,1);
+  boostState.prevVx=p.vx;boostState.prevVy=p.vy;
+  let load=clamp(p.thrustMag*(.82+.18*Math.max(0,-align)+.10*Math.abs(p.nozzle))+
+    .12*accelN*p.thrustMag,0,1.08);
+  if(!p.braking)load=Math.max(load,p.thrustMag*.95); // full input = full jet, any device
+  if(input.stickId!==null&&!p.braking)load=Math.max(load,(input.stickMag||0)*.95);
+  if(p.bankT>0)load=Math.max(load,.88);
+  const brakeN=clamp(sp/690,0,1);
+  let mode='thrust';
+  if(p.dashT>0)mode='dash';
+  else if(p.braking&&sp>25)mode='brake';
+  else if(p.stopTurnT>0)mode='stop';
+  else if(load<.06&&p.thrustMag<.06)mode='coast';
+  const target=(mode==='brake')?brakeN:(mode==='dash'?1:load);
+  const tau=target>boostState.load?.035:.08; // fast attack, softer release
+  boostState.load+=(target-boostState.load)*(1-Math.exp(-dt/tau));
+  const L=clamp(boostState.load,0,1.08);
+  let env=0,tearFreq=620,roarFreq=340,engFreq=520,f0=54,mixR=1,mixT=1,mixE=1;
+  if(mode==='dash'){
+    const el=clamp(.55-p.dashT,0,.55),u=el/.55;
+    env=el<.18?lerp(.05,.075,el/.18):.075+.055*Math.sin(Math.PI*clamp((el-.18)/.37,0,1));
+    tearFreq=lerp(2200,1300,u);roarFreq=lerp(1500,1000,u);engFreq=2100;f0=lerp(98,78,u);
+    mixR=1.1;mixT=1.25;mixE=1.05;
+  }else if(mode==='brake'){
+    // reverse thrust: brighter than forward thrust, and pitch/filter fall
+    // as speed dies -- the opposite contour, readable with no text
+    env=.02+.09*Math.pow(brakeN,.65);
+    tearFreq=520+980*brakeN;roarFreq=300+650*brakeN;engFreq=600+1100*brakeN;f0=56+34*brakeN;
+    mixR=.75;mixT=1.4;mixE=.85;
+  }else if(mode==='stop'){
+    const prog=p.stopTurnDur>0?clamp(1-p.stopTurnT/p.stopTurnDur,0,1):1;
+    env=.015+.05*prog;tearFreq=800;roarFreq=600;engFreq=900;f0=64;
+    mixR=.8;mixT=.9;mixE=.8;
+  }else if(mode==='thrust'){
+    env=L<.1?0:Math.min(.115,.008+.107*Math.pow(clamp((L-.06)/.94,0,1),1.2));
+    tearFreq=620*Math.pow(2,1.25*Math.min(L,1));
+    roarFreq=340+980*Math.pow(Math.min(L,1),1.3);
+    engFreq=520+1500*Math.pow(Math.min(L,1),1.2);
+    f0=54+40*Math.pow(Math.min(L,1),1.15)+5*Math.min(speedN,1);
+  }
+  if(p.chargeT>0)env*=1-.88*clamp(p.chargeT/CHARGE_TIME,0,1); // hand over to charge voice
+  // ear fatigue: sustained full thrust slowly settles a touch
+  if(L>.85&&mode==='thrust')boostState.fatigueT+=dt;
+  else boostState.fatigueT=Math.max(0,boostState.fatigueT-dt*2);
+  const sag=clamp((boostState.fatigueT-2.5)/2,0,1);
+  env*=1-.12*sag;tearFreq*=1-.08*sag;
+  // combustion roughness: slow random walk, never a tremolo LFO
+  boostState.roarMul=clamp(boostState.roarMul+(Math.random()-.5)*dt*.35+
+    (1-boostState.roarMul)*dt*.8,.93,1.07);
+  boostState.tearMul=clamp(boostState.tearMul+(Math.random()-.5)*dt*.18+
+    (1-boostState.tearMul)*dt*.8,.97,1.03);
+  // onset puffs (cooldown + hysteresis so stick wiggle cannot machine-gun)
+  boostState.puffCd=Math.max(0,boostState.puffCd-dt);
+  if(boostState.puffCd<=0){
+    if(mode==='brake'&&boostState.prevMode!=='brake'&&boostState.prevMode!=='dash'){
+      boostPuff(.06,1500,600);boostState.puffCd=.2;
+    }else if(mode==='thrust'&&boostState.prevLoad<.22&&L>=.22){
+      boostPuff(clamp(.02+.07*(L-boostState.prevLoad),.02,.07),500,180);boostState.puffCd=.2;
+    }else if(boostState.prevMode==='brake'&&mode!=='brake'&&mode!=='dash'&&sp<=25){
+      boostPuff(.03,700,300);boostState.puffCd=.2; // settle: ピタッ, softly
+    }
+  }
+  boostState.prevLoad=L<.1?0:L;boostState.prevMode=mode;
+  const airGain=Math.min(.022,.014*Math.pow(sp/690,2.2));
+  const airFreq=Math.min(2600,2100+350*speedN);
+  const t=AC.currentTime,v=boostVoice;
+  const envTau=env>boostState.env?(mode==='brake'?.018:.025):.09;
+  v.bus.gain.setTargetAtTime(env,t,envTau);
+  v.roar.f.frequency.setTargetAtTime(roarFreq,t,.05);
+  v.tear.f.frequency.setTargetAtTime(tearFreq*boostState.tearMul,t,.05);
+  v.engFilter.frequency.setTargetAtTime(engFreq,t,.05);
+  v.roar.g.gain.setTargetAtTime(.30*mixR*boostState.roarMul,t,.06);
+  v.tear.g.gain.setTargetAtTime(.20*mixT,t,.06);
+  v.engMix.gain.setTargetAtTime(mixE,t,.06);
+  v.oscs.forEach(o=>o.o.frequency.setTargetAtTime(f0*o.mul,t,.04));
+  v.air.f.frequency.setTargetAtTime(airFreq,t,.06);
+  v.air.g.gain.setTargetAtTime(airGain,t,.06);
+  boostState.mode=mode;boostState.env=env;boostState.f0=f0;
+  boostState.tearFreq=tearFreq;boostState.roarFreq=roarFreq;boostState.airGain=airGain;
+  boostState.internalSum=.30*mixR+.20*mixT+.36*mixE;
+  boostState.peak=env*boostState.internalSum+airGain;
+}
+function getBoostAudioState(){
+  return{active:boostState.mode!=='idle'&&boostState.env>0,mode:boostState.mode,
+    load:boostState.load,env:boostState.env,f0:boostState.f0,
+    tearFreq:boostState.tearFreq,roarFreq:boostState.roarFreq,
+    airGain:boostState.airGain,peak:boostState.peak,internalSum:boostState.internalSum};
+}
+
 /* Acceleration charge (SFX v2): a continuous turbine/coil voice per ship,
    driven by chargeT every frame, now impossible to miss. Audible from the
    first frames (player gain .055 at p=0, was .020), and over the 1s charge
@@ -963,7 +1148,7 @@ function bgmPause(fade){
   stopChargeAudio();
   if(bgmTimer){clearInterval(bgmTimer);bgmTimer=null}
   bgmPlaying=null;fadeGain(titleGain,0,fade||.12);fadeGain(battleGain,0,fade||.12);
-  fadeGain(fxGain,0,fade||.12);if(boostGain)boostGain.gain.value=0;
+  fadeGain(fxGain,0,fade||.12);stopBoostAudio();
   if(navigator.mediaSession){try{navigator.mediaSession.playbackState='none'}catch(e){}}
 }
 function bgmStop(){bgmMode=null;bgmStep=0;bgmPause(.3)} // game over: music ends, no linger
@@ -1664,9 +1849,14 @@ function deploySaber(s,aim){
 }
 function updateSaber(s,dt){
   s.prevSaberLen=s.saberLen;
-  // survival: saber state carries over; its 5s/2s clock pauses only while
-  // the next ship is spawning/entering, so the shrink opening is not wasted
-  const paused=gameMode==='survival'&&s.isPlayer&&(state.enemy.entering||state.surv.spawnT>0);
+  // survival: saber state carries over; only the out (5s) / shrink (2s)
+  // clock pauses while the next ship is spawning/entering, so the shrink
+  // opening is not wasted. A thrust must always finish deploying: pausing
+  // it froze the blade half-extended (and locked out slash input) for the
+  // whole spawn+entry after a thrust kill.
+  const paused=gameMode==='survival'&&s.isPlayer&&
+    (s.saberState==='out'||s.saberState==='shrink')&&
+    (state.enemy.entering||state.surv.spawnT>0);
   if(s.saberState!=='off'&&!paused)s.saberT+=dt;
   if(s.saberState==='thrust'&&s.saberT>=THRUST_DUR){s.saberState='out';s.saberT=0}
   else if(s.saberState==='out'&&s.saberT>=SABER_OUT_TIME){
@@ -1793,6 +1983,7 @@ function explodeShip(s,silent=false,kind=s.destroyKind||'slash'){
   }
   state.waves.push({x:s.x,y:s.y,r:24,vr:880,t:0,life:.7,color:'#fff7ed',width:10});
   state.waves.push({x:s.x,y:s.y,r:12,vr:560,t:0,life:1.0,color:s.glow,width:6});
+  if(s.isPlayer)stopBoostAudio(); // own jet dies with the ship; enemy boom keeps it flying
   if(!silent)sExplosion(kind);
 }
 function explode(s,scale=1){explodeShip(s)}
@@ -2408,9 +2599,9 @@ function update(dt){
     updateHud();
     $('boostFill').style.width=((p.charging||p.chargeT>0)?(p.chargeT/CHARGE_TIME*100):(18+p.thrustMag*82))+'%';
     $('boostMeter').classList.toggle('ready',p.dashT>0||p.chargeT>=CHARGE_TIME*.98);
-    if(boostGain)boostGain.gain.value=soundOn?p.thrustMag*.055:0;
+    updateBoostAudio(dt);
     if(gameMode==='online'&&NET&&NET.role==='host')netHostTick(dt);
-  }else if(boostGain)boostGain.gain.value=0;
+  }else stopBoostAudio();
   updateChargeAudio();
   // fx
   state.particles=state.particles.filter(q=>{q.t+=dt;q.x+=q.vx*dt;q.y+=q.vy*dt;
@@ -3816,8 +4007,8 @@ function netGuestTick(dt){
     controlShip(p,localControlInput(p),dt,true);
     integrate(p,dt);
     $('boostFill').style.width=((p.charging||p.chargeT>0)?(p.chargeT/CHARGE_TIME*100):(18+p.thrustMag*82))+'%';
-    if(boostGain)boostGain.gain.value=soundOn?p.thrustMag*.055:0;
-  }else if(boostGain)boostGain.gain.value=0;
+    updateBoostAudio(dt);
+  }else stopBoostAudio();
   updateChargeAudio(); // guest: own predicted charge + host enemy charge from snapshot
   if(state.mode==='roundEnd'||state.mode==='result'){
     if(!state.player.dead)integrate(state.player,dt);
@@ -3884,8 +4075,8 @@ window.__SHIKAKU__={state,input,startMatch,toast,hideToast,fullscreenSupported,i
   update,draw,resetShips,saberFlex,saberPointsAt,saberLengthFactor,checkBladeClash,checkSaber,explodeShip,explodeAggregated,damage,flushDamage,endRound,
   bgmStart,bgmStop,bgmTitle,bgmPause,bgmResume,getBgmMode:()=>bgmMode,getBgmPlaying:()=>bgmPlaying,getBgmStep:()=>bgmStep,
   sClang,sDeploy,sDash,sCrash,sThrustHit,sExplosion,duckBgm,duckLevelAt,getAudioLevels,getSfxSeq:()=>({...sfxSeq}),
-  getAudioGraph:()=>({master,sfxGain,sfxDist,bgmGain,battleGain,titleGain}),
-  updateChargeAudio,getChargeAudioState,
+  getAudioGraph:()=>({master,sfxGain,sfxDist,bgmGain,battleGain,titleGain,boostVoice}),
+  updateChargeAudio,getChargeAudioState,updateBoostAudio,getBoostAudioState,stopBoostAudio,
   CHARGE_TIME,BRAKE_ACCEL,SABER_AIM_LIMIT,SABER_SWEEP,SABER_ARC_LIMIT,clampSaberAim,clampSaberAngle,saberAngleAt,setDifficulty:d=>difficulty=d,startSurvival,spawnSurvivalEnemy,currentDiff,survivalLevelFor,isCommander,isSuperHard,getGameMode:()=>gameMode,netConnect,netLeave,netRematch,netWaitNext,netGuestAction,getNet:()=>NET,netStartOnlineMatch,openOnlinePanel,closeOnlineToTitle,lobbyRoomStates,lobbyEnterRoom,netRetry,getLobby:()=>LOBBY};
 </script>
 </body>
