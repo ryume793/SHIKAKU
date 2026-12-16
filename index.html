@@ -120,14 +120,14 @@ h1{margin:0;font-size:clamp(48px,11vw,96px);line-height:.9;font-style:italic;fon
 <div id="aimBase" class="stickBase"></div><div id="aimNub" class="stickNub"></div>
 <div id="brakeAssist">◎ 逆噴射</div>
 <div id="boostMeter" class="hidden"><div id="boostFill"></div></div>
-<div id="guide" class="hidden"><span>◉ 左＝ブースト／離すと逆噴射で静止</span><span>⚔ 右タップ＝突き</span><span>◎ 右＝離して斬撃</span><span>◉ 長押し1秒＝倍速</span></div>
+<div id="guide" class="hidden"><span>◉ 左＝ブースト／離すと相手を向いて逆噴射で静止</span><span>⚔ 右タップ＝突き</span><span>◎ 右＝離して斬撃</span><span>◉ 長押し1秒＝倍速</span></div>
 
 <section id="title" class="overlay">
   <div class="panel">
     <h1>SHIKAKU</h1>
     <div class="sub">高機動宇宙戦闘兵器 SHIKAKU</div>
     <p class="tag">右タップでバシュン！ コクピット突きは一撃。サーベルは5秒、消える2秒が隙。</p>
-    <div class="how"><span>◉ 左＝ブースト／離すと逆噴射でピタッと静止</span><span>⚔ 右タップ＝突き展開</span><span>◎ 展開中＝右を離して斬撃</span><span>◉ 左長押し1秒＝倍速直進</span></div>
+    <div class="how"><span>◉ 左＝ブースト／離すと相手を向いて逆噴射でピタッと静止</span><span>⚔ 右タップ＝突き展開</span><span>◎ 展開中＝右を離して斬撃</span><span>◉ 左長押し1秒＝倍速直進</span></div>
     <div class="diff" id="diff">
       <button data-d="0">★</button><button data-d="1" class="sel">★★</button><button data-d="2">★★★</button>
     </div>
@@ -295,7 +295,8 @@ function makeShip(x,y,angle,color,glow,isPlayer){
     saberState:'off',saberT:0,saberLen:0,prevSaberLen:0,thrustAngle:angle,thrustHitDone:false,bladeCd:0,wobbleT:0,
     chargeT:0,chargeReady:false,charging:false,dashT:0,dashDir:angle,
     cool:0,invuln:0,flash:0,trail:[],dead:false,aiT:0,aiX:0,aiY:0,aiMode:'approach',aiChargeT:0,
-    altitude:0,bank:0,bankT:0,bankDur:0,bankSide:1,bankCd:0,bankSpeed:0,entering:0,enterT:0,enterDur:0,enterFrom:null,enterTo:null,commander:false,shadowA:0};
+    altitude:0,bank:0,bankT:0,bankDur:0,bankSide:1,bankCd:0,bankSpeed:0,entering:0,enterT:0,enterDur:0,enterFrom:null,enterTo:null,commander:false,shadowA:0,
+    stopTurnT:0,stopTurnDur:0,stopTurnSide:0,stopTurnFrom:angle,stopTurnDiff:0,stopTilt:0,stopLift:0};
 }
 const state={mode:'title',time:0,roundTime:99,wins:[0,0],shake:0,hitstop:0,slow:0,guideT:0,readyT:0,round:1,
  player:makeShip(-720,0,0,'#1887b9','#28c8ff',true),enemy:makeShip(720,0,Math.PI,'#be2a28','#ff2d28',false),
@@ -481,6 +482,7 @@ function startSurvival(){
 }
 function endSurvival(){
   const sv=state.surv;
+  [state.player,state.enemy].forEach(x=>{x.braking=false;cancelStopTurn(x)});
   state.mode='result';showHud(false);bgmStop();
   if(sv.defeated>sv.best){sv.best=sv.defeated;sv.newRecord=true;storageSet('shikaku-survival-best',String(sv.best))}
   $('resultTitle').textContent=sv.defeated+'機 撃破！';
@@ -500,7 +502,7 @@ function startRound(first=false){
 function endRound(winner,reason=''){
   if(state.mode==='result'||state.mode==='roundEnd')return;
   input.releaseBrake=false;input.brakeAssist=false;input.queuedSlash=null;$('brakeAssist').classList.remove('on');
-  [state.player,state.enemy].forEach(x=>{x.braking=false;if(x.hp<=0)x.thrustMag=0});
+  [state.player,state.enemy].forEach(x=>{x.braking=false;cancelStopTurn(x);if(x.hp<=0)x.thrustMag=0});
   if(winner<0){ // double KO blows up; a TIME UP tie does not
     const blown=[state.player,state.enemy].filter(x=>x.hp<=0);
     blown.forEach((x,i)=>explodeShip(x,i>0)); // one aggregated boom, not doubled
@@ -547,7 +549,7 @@ $('rematchBtn').addEventListener('click',()=>{sUi();if(gameMode==='online')netRe
 $('titleBtn').addEventListener('click',()=>{if(gameMode==='online')netLeave(true);gameMode='versus';state.mode='title';bgmStop();$('result').classList.add('hidden');$('title').classList.remove('hidden');showHud(false);resetShips();updateSurvBest()});
 $('copyBtn').addEventListener('click',async e=>{try{await navigator.clipboard.writeText('QAKRNR');e.currentTarget.textContent='コピー済み'}catch(err){}});
 document.addEventListener('contextmenu',e=>e.preventDefault());
-function clearInput(){input.stickId=input.aimId=null;input.queuedSlash=null;input.brakeAssist=false;input.releaseBrake=false;input.chargeNeedsRegrab=false;input.keys={};input.chargeKey=false;cancelCharge(state.player,true);hideStick();hideAim();$('brakeAssist').classList.remove('on')}
+function clearInput(){input.stickId=input.aimId=null;input.queuedSlash=null;input.brakeAssist=false;input.releaseBrake=false;input.chargeNeedsRegrab=false;input.keys={};input.chargeKey=false;cancelCharge(state.player,true);cancelStopTurn(state.player);hideStick();hideAim();$('brakeAssist').classList.remove('on')}
 document.addEventListener('visibilitychange',()=>{if(document.hidden){bgmStop();clearInput()}else if(state.mode==='fight'||state.mode==='ready'){audioInit();bgmStart()}});
 addEventListener('blur',()=>{bgmStop();clearInput()});
 addEventListener('focus',()=>{if(state.mode==='fight'||state.mode==='ready'){audioInit();bgmStart()}});
@@ -583,7 +585,7 @@ canvas.addEventListener('pointerdown',e=>{
   audioInit();if(state.mode!=='fight'&&state.mode!=='ready')return;
   try{canvas.setPointerCapture&&canvas.setPointerCapture(e.pointerId)}catch(err){}
   if(e.clientX<W*.5&&input.stickId===null){
-    input.releaseBrake=false; // grabbing the stick again cancels the release brake
+    input.releaseBrake=false;cancelStopTurn(state.player); // re-grab cancels brake + stop pose
     input.stickId=e.pointerId;input.stickOx=e.clientX;input.stickOy=e.clientY;
     input.stickX=input.stickY=input.stickMag=0;input.stickWasOut=false;input.brakeAssist=false;setStickVisual();
   }else if(e.clientX>=W*.5&&input.aimId===null){
@@ -691,6 +693,66 @@ function keyboardThrust(){
 const THRUST_DUR=.16,SABER_OUT_TIME=5,SABER_SHRINK_TIME=2,COCKPIT_R=19;
 const CHARGE_TIME=1,DASH_TIME=.55,DASH_SPEED=1380; // 1s charge, 2x the usual 690 top speed
 const BRAKE_ACCEL=1950; // reverse-thrust brake: same for player release-brake and CPU stopping
+/* Release-stop pose: while reverse thrust kills the velocity, the ship
+   rolls into a short turn toward the opponent, always by the nearer side
+   (shortest signed angle, fixed at release so it never reverses mid-turn),
+   and settles exactly facing them. One implementation for the local ship,
+   the online guest (predicted locally, authoritative on the host), versus,
+   survival, and the CPU's own intentional stop. */
+const STOP_TURN_MIN_SPEED=45;
+function opponentOf(s){return s===state.player?state.enemy:state.player}
+function stopTurnTarget(s){
+  const o=opponentOf(s);
+  if(!o||s.dead||o.dead)return null;
+  const dx=o.x-s.x,dy=o.y-s.y;
+  if(Math.hypot(dx,dy)<1)return null;
+  return Math.atan2(dy,dx);
+}
+function cancelStopTurn(s){s.stopTurnT=0;s.stopTurnDur=0;s.stopTurnSide=0;s.stopTurnDiff=0;s.stopTilt=0;s.stopLift=0}
+function beginStopTurn(s){
+  if(s.stopTurnT>0||s.dead||s.entering||s.bankT>0||s.dashT>0||s.wobbleT>0)return false;
+  const sp=Math.hypot(s.vx,s.vy);
+  if(sp<STOP_TURN_MIN_SPEED)return false; // a tap at rest is not a stopping pose
+  const target=stopTurnTarget(s);if(target===null)return false;
+  let diff=angNorm(target-s.angle);
+  if(Math.abs(diff)<.025)return false; // already facing the opponent
+  // exactly opposite: either side is equally near — keep any existing spin
+  const side=Math.abs(Math.abs(diff)-Math.PI)<1e-6?(s.angVel<0?-1:1):(diff>0?1:-1);
+  diff=side*Math.abs(diff);
+  const brakeDur=sp/BRAKE_ACCEL;
+  // a touch longer than the brake itself, so the nose locks on after the
+  // last bit of drift instead of a few degrees short of the opponent
+  s.stopTurnDur=clamp(Math.max(brakeDur+.05,Math.abs(diff)/6.4),.22,.56);
+  s.stopTurnT=s.stopTurnDur;s.stopTurnSide=side;
+  s.stopTurnFrom=s.angle;s.stopTurnDiff=diff;s.stopTilt=0;s.stopLift=0;
+  return true;
+}
+function updateStopTurn(s,dt){
+  if(s.stopTurnT<=0)return false;
+  const target=stopTurnTarget(s);
+  if(target===null||s.dead||s.bankT>0||s.dashT>0||s.wobbleT>0){cancelStopTurn(s);return false}
+  s.stopTurnT=Math.max(0,s.stopTurnT-dt);
+  const prog=clamp(1-s.stopTurnT/s.stopTurnDur,0,1);
+  const ease=prog*prog*prog*(prog*(prog*6-15)+10); // smootherstep: soft in, soft settle
+  // adapt the final heading to the opponent's current bearing without
+  // changing the chosen (nearer) turn side
+  const finalAngle=s.stopTurnFrom+s.stopTurnDiff;
+  const total=s.stopTurnDiff+angNorm(target-finalAngle);
+  s.angle=angNorm(s.stopTurnFrom+total*ease);
+  const arc=Math.sin(Math.PI*prog);
+  s.stopTilt=s.stopTurnSide*(reduced?.24:.62)*arc; // roll into the turn, level at rest
+  s.stopLift=(reduced?.04:.13)*arc;
+  s.nozzle=s.stopTurnSide*.58*arc; // angled nozzles sell the steering thrust
+  s.thrustMag=Math.max(s.thrustMag,.52+.48*arc);
+  s.angVel=0; // angle is driven directly; integrate() must not add a second rotation
+  if(s.stopTurnT<=0){
+    s.angle=target;cancelStopTurn(s);
+    // a small settling puff from the side nozzles as the pose locks on
+    const px=s.x-Math.cos(s.angle)*34,py=s.y-Math.sin(s.angle)*34;
+    sparks(px,py,reduced?4:10,s.glow,210);
+  }
+  return true;
+}
 function saberOrigin(s){return{x:s.x+Math.cos(s.angle)*42,y:s.y+Math.sin(s.angle)*42}}
 function cockpit(s){return{x:s.x+Math.cos(s.angle)*2,y:s.y+Math.sin(s.angle)*2,r:COCKPIT_R}}
 function localPoint(s,x,y){
@@ -814,7 +876,7 @@ function sparks(x,y,n,color,speed=360){
    gone (dead) — only debris/dust remain. Same for player and CPU. */
 function explodeShip(s,silent=false){
   if(s.dead)return;s.dead=true;
-  s.saberState='off';s.saberLen=0;s.charging=false;s.chargeT=0;s.chargeReady=false;s.dashT=0;s.thrustMag=0;s.braking=false;
+  s.saberState='off';s.saberLen=0;s.charging=false;s.chargeT=0;s.chargeReady=false;s.dashT=0;s.thrustMag=0;s.braking=false;cancelStopTurn(s);
   const n=reduced?.45:1;
   // fireball: white core -> orange -> smoke, expanding and cooling
   state.particles.push({kind:'fire',x:s.x,y:s.y,vx:s.vx*.25,vy:s.vy*.25,t:0,life:.55,size:34,grow:230,color:'#fff7ed',drag:.02});
@@ -853,7 +915,7 @@ function damage(target,amount,fromX,fromY,label,kind='slash',force=false){
 }
 function applyDamage(target,amount,fromX,fromY,label,kind='slash'){
   const pierce=kind==='thrust';
-  cancelCharge(target,true);target.dashT=0;
+  cancelCharge(target,true);target.dashT=0;cancelStopTurn(target); // a hit knocks the pose off
   target.hp=Math.max(0,target.hp-amount);target.flash=.16;target.invuln=.45;
   const a=Math.atan2(target.y-fromY,target.x-fromX),knock=pierce?520:300;
   target.vx+=Math.cos(a)*knock;target.vy+=Math.sin(a)*knock;
@@ -949,7 +1011,7 @@ function launchDash(s){
   s.chargeReady=false;s.charging=false;s.chargeT=0;
   if(s.isPlayer){input.releaseBrake=false;input.chargeNeedsRegrab=true} // no auto dash-cycle while held
   else if(gameMode==='online'&&NET&&NET.role==='host'&&s===state.enemy){NET.remote.releaseBrake=false;NET.remote.chargeNeedsRegrab=true}
-  s.dashT=DASH_TIME;s.dashDir=s.angle;
+  cancelStopTurn(s);s.braking=false;s.dashT=DASH_TIME;s.dashDir=s.angle;
   s.vx=Math.cos(s.dashDir)*DASH_SPEED;s.vy=Math.sin(s.dashDir)*DASH_SPEED;
   s.angVel=0;s.thrustMag=1;
   sparks(s.x-Math.cos(s.angle)*46,s.y-Math.sin(s.angle)*46,42,'#fde68a',560);
@@ -1111,7 +1173,7 @@ function startBankTurn(s){
   const turn=Math.abs(angNorm(target-velA));
   s.bankDur=clamp(turn/4.05,.45,.80);s.bankT=s.bankDur;s.bankCd=1.15;
   s.bankSpeed=Math.max(430,Math.hypot(s.vx,s.vy));
-  s.dashT=0;cancelCharge(s,true);s.braking=false;if(!s.isPlayer){s.deployDelay=.22;s.slashDelay=.16}
+  s.dashT=0;cancelCharge(s,true);cancelStopTurn(s);s.braking=false;if(!s.isPlayer){s.deployDelay=.22;s.slashDelay=.16}
   if(s.isPlayer){noiseHit(.34,.07,650);tone(320,.34,'sine',.045,760)}
   else tone(260,.26,'sine',.025,560);
 }
@@ -1159,7 +1221,7 @@ function integrate(s,dt){
   }
   s.cool=Math.max(0,s.cool-dt);s.invuln=Math.max(0,s.invuln-dt);s.flash=Math.max(0,s.flash-dt);
   s.slashT+=dt;updateSaber(s,dt);
-  s.trail.unshift({x:s.x-Math.cos(s.angle)*38,y:s.y-Math.sin(s.angle)*38,t:0,mag:s.thrustMag,alt:s.altitude});
+  s.trail.unshift({x:s.x-Math.cos(s.angle)*38,y:s.y-Math.sin(s.angle)*38,t:0,mag:s.thrustMag,alt:s.altitude+(s.stopLift||0)});
   if(s.trail.length>24)s.trail.pop();
   s.trail.forEach(p=>p.t+=dt);
 }
@@ -1220,18 +1282,22 @@ function aiControl(dt){
   }
   if(e.aiMode==='charge'&&e.dashT<=0){
     e.aiChargeT-=dt;
-    // hold still and charge under exactly the player's rules; face the player to aim the dash
-    const desired=Math.atan2(dy,dx),diff=angNorm(desired-e.angle);
-    e.angVel+=clamp(diff*12,-D.turn*2.4,D.turn*2.4)*dt;
+    // hold still and charge under exactly the player's rules; the intentional
+    // stop uses the same nearer-side turn to face the player as a lever release
     const sp=Math.hypot(e.vx,e.vy);
-    if(sp>20)applyThrust(e,-e.vx/sp,-e.vy/sp,dt,BRAKE_ACCEL,D.turn,true); // CPU stops with the same reverse thrust
+    if(sp>20){applyThrust(e,-e.vx/sp,-e.vy/sp,dt,BRAKE_ACCEL,D.turn,true);beginStopTurn(e)} // same reverse thrust
     else applyThrust(e,0,0,dt,D.accel,D.turn,true);
+    e.braking=sp>20||e.stopTurnT>0;
+    if(e.stopTurnT>0)updateStopTurn(e,dt);
+    else{const desired=Math.atan2(dy,dx),diff=angNorm(desired-e.angle);
+      e.angVel+=clamp(diff*12,-D.turn*2.4,D.turn*2.4)*dt}
     updateCharge(e,true,dt); // auto-fires at 1s once nearly stopped (same as player)
     if(e.dashT>0)e.aiMode='dash';
     else if(e.aiMode==='charge'&&e.aiChargeT>0&&d>270)e.aiMode='charge';
-    else if(e.aiChargeT<=0){e.aiMode='approach';cancelCharge(e,true)}
+    else if(e.aiChargeT<=0){e.aiMode='approach';cancelCharge(e,true);cancelStopTurn(e);e.braking=false}
     return;
   }
+  if(e.stopTurnT>0){cancelStopTurn(e);e.braking=false} // a newer AI decision wins
   if(e.dashT>0){
     // dash + thrust combo is allowed; slash is not (same as player)
     if(e.saberState==='off'&&d<390&&facing<.5)deploySaber(e,leadAim);
@@ -1265,6 +1331,7 @@ function shipCollision(dt){
       const imp=-vn*.92;
       p.vx-=nx*imp;p.vy-=ny*imp;e.vx+=nx*imp;e.vy+=ny*imp;
       p.angVel-=imp*.004;e.angVel+=imp*.004;
+      if(imp>120){cancelStopTurn(p);cancelStopTurn(e)} // a real crash breaks the stop pose
       const mx=(p.x+e.x)/2,my=(p.y+e.y)/2;sparks(mx,my,26,'#e0f2fe',380);sClang();
       state.shake=reduced?1:Math.min(12,4+Math.abs(vn)*.018);
       if(Math.abs(vn)>430)state.floaters.push({x:mx,y:my-42,text:'CRASH',t:0,life:.6,color:'#e0f2fe'}); // hull crash: knockback only, HP is saber-only
@@ -1322,10 +1389,16 @@ function controlShip(p,inp,dt,isLocal){
       if(trySlash(p,inp.queuedSlash.aim)||inp.queuedSlash.t<=0)inp.queuedSlash=null;
     }
     const holdStill=inp.holdStill&&!p.braking;
+    // lever released: start the nearer-side turn toward the opponent.
+    // Active aim / fresh thrust / charge-hold are newer intent and win.
+    if(p.aiming||holdStill||Math.hypot(inp.tx,inp.ty)>.12)cancelStopTurn(p);
+    else if(inp.releaseBrake)beginStopTurn(p); // dash/bank reserve it until they end
     if(p.bankT>0){
+      cancelStopTurn(p);
       p.braking=false;p.thrustMag=.9;updateCharge(p,false,dt);
       if(isLocal&&input.stickId!==null)setStickVisual();
     }else if(p.dashT>0){
+      cancelStopTurn(p);
       p.thrustMag=1;updateCharge(p,false,dt);
     }else if(holdStill){
       const sp=Math.hypot(p.vx,p.vy);
@@ -1345,7 +1418,11 @@ function controlShip(p,inp,dt,isLocal){
           if(isLocal)$('brakeAssist').classList.toggle('on',false)}
       }else{const mag=clamp(sp/(BRAKE_ACCEL*dt),.3,1);applyThrust(p,-p.vx/sp*mag,-p.vy/sp*mag,dt,BRAKE_ACCEL,7.6,true)}
       if(isLocal&&input.stickId!==null)setStickVisual();
+    }else if(p.stopTurnT>0){
+      // velocity already killed; front jets stay lit while the pose settles
+      updateCharge(p,false,dt);p.braking=true;
     }else{updateCharge(p,false,dt);applyThrust(p,inp.tx,inp.ty,dt,1040,7.8)}
+    if(p.stopTurnT>0)updateStopTurn(p,dt);
     if(p.aiming&&p.dashT<=0&&p.bankT<=0){
       const diff=angNorm(p.aimAngle-p.angle);
       p.angVel+=clamp(diff*15,-20,20)*dt;
@@ -1448,9 +1525,11 @@ function drawShip(s){
     ctx.restore();ctx.globalAlpha=1;
   }
   ctx.save();ctx.translate(s.x,s.y);ctx.rotate(s.angle+(s.wobbleT>0?Math.sin(state.time*42)*.17*(s.wobbleT/.5):0));
-  // climb: ship grows toward camera; bank roll flattens it across the wing axis
-  const alt=s.altitude||0,roll=Math.max(.34,Math.cos(s.bank||0));
-  ctx.transform(1,Math.sin(s.bank||0)*.16,0,1,0,0);
+  // climb: ship grows toward camera; bank roll flattens it across the wing axis.
+  // The release-stop pose adds its own smaller roll + lift on top.
+  const alt=(s.altitude||0)+(s.stopLift||0),effBank=(s.bank||0)+(s.stopTilt||0);
+  const roll=Math.max(.34,Math.cos(effBank));
+  ctx.transform(1,Math.sin(effBank)*.16,0,1,0,0);
   ctx.scale(1+alt*.20,(1+alt*.20)*roll);
   if(s.entering)ctx.globalAlpha=.72;
   else if(s.invuln>0&&Math.floor(state.time*24)%2===0)ctx.globalAlpha=.55;
@@ -1464,9 +1543,14 @@ function drawShip(s){
   };
   const thrustLen=18+s.thrustMag*88;
   if(s.braking){
-    // reverse thrust is visible at the front, not as rear acceleration flames
-    flame(30,-30,Math.PI-.48,thrustLen*.72,9);flame(30,30,Math.PI+.48,thrustLen*.72,9);
-    flame(42,-10,Math.PI,thrustLen*.55,7);flame(42,10,Math.PI,thrustLen*.55,7);
+    // Reverse thrust is visible at the front, not as rear acceleration flames.
+    // During the stop turn the front jet on the turn side burns longer, so
+    // the torque that swings the nose toward the opponent is visible.
+    const tilt=clamp((s.stopTilt||0)/.62,-1,1);
+    flame(30,-30,Math.PI-.48,thrustLen*.72*(1-tilt*.48),9);
+    flame(30,30,Math.PI+.48,thrustLen*.72*(1+tilt*.48),9);
+    flame(42,-10,Math.PI,thrustLen*.55*(1-tilt*.34),7);
+    flame(42,10,Math.PI,thrustLen*.55*(1+tilt*.34),7);
   }else{
     flame(-31,-31,.48,thrustLen*.82,10); // upper-left booster, flame trails rear-up
     flame(-31,31,-.48,thrustLen*.82,10); // lower-left booster, flame trails rear-down
@@ -1659,7 +1743,7 @@ function overColony(x,y){
 /* Ground shadow on the colony plane (parallax .88): offset right-down from
    the ship, fading out over the space gaps so altitude reads clearly. */
 function drawShipShadow(s){
-  const alt=s.altitude||0;
+  const alt=(s.altitude||0)+(s.stopLift||0);
   // climbing (bank turn / entry): shadow drops away, shrinks and fades
   const gx=s.x+24+alt*86-state.cam.x*.12,gy=s.y+34+alt*118-state.cam.y*.12;
   let cover=0;[[0,0],[44,0],[-44,0],[0,36],[0,-36]].forEach(o=>{if(overColony(gx+o[0],gy+o[1]))cover++});
@@ -2567,7 +2651,8 @@ function shipSnap(s){
     slashDir:s.slashDir,thrustAngle:s.thrustAngle,aiming:s.aiming,aimAngle:s.aimAngle,
     braking:s.braking,thrustMag:s.thrustMag,nozzle:s.nozzle,chargeT:s.chargeT,charging:s.charging,
     dashT:s.dashT,dashDir:s.dashDir,wobbleT:s.wobbleT,cool:s.cool,invuln:s.invuln,flash:s.flash,
-    dead:s.dead,bank:s.bank,bankT:s.bankT,altitude:s.altitude};
+    dead:s.dead,bank:s.bank,bankT:s.bankT,altitude:s.altitude,
+    stopTilt:s.stopTilt||0,stopLift:s.stopLift||0};
 }
 function netSendSnapshot(force){
   if(!NET||NET.role!=='host'||!NET.connected)return;
@@ -2593,13 +2678,21 @@ function netGuestSendInput(){
 }
 function applyShipSnap(s,d,keepPos){
   const px=s.x,py=s.y,pvx=s.vx,pvy=s.vy,pang=s.angle;
+  const pStop={t:s.stopTurnT,dur:s.stopTurnDur,side:s.stopTurnSide,from:s.stopTurnFrom,
+    diff:s.stopTurnDiff,tilt:s.stopTilt,lift:s.stopLift,nozzle:s.nozzle};
   const num=(v,a,b,fb)=>Number.isFinite(v)?clamp(v,a,b):fb;
   Object.assign(s,d);
   s.x=num(s.x,-1400,1400,px);s.y=num(s.y,-1400,1400,py);
   s.vx=num(s.vx,-1600,1600,0);s.vy=num(s.vy,-1600,1600,0);
   s.angle=angNorm(s.angle);s.hp=num(s.hp,0,9,s.hp);s.maxHp=num(s.maxHp,1,9,3);
+  s.stopTilt=num(s.stopTilt,-1,1,0);s.stopLift=num(s.stopLift,0,.4,0);
   if(!['off','thrust','out','shrink'].includes(s.saberState))s.saberState='off';
-  if(keepPos){s.x=px;s.y=py;s.vx=pvx;s.vy=pvy;s.angle=pang}
+  if(keepPos){ // own ship: keep the locally predicted stop pose, host angle still corrects it
+    s.x=px;s.y=py;s.vx=pvx;s.vy=pvy;s.angle=pang;
+    s.stopTurnT=pStop.t;s.stopTurnDur=pStop.dur;s.stopTurnSide=pStop.side;
+    s.stopTurnFrom=pStop.from;s.stopTurnDiff=pStop.diff;
+    s.stopTilt=pStop.tilt;s.stopLift=pStop.lift;s.nozzle=pStop.nozzle;
+  }
 }
 function netGuestSnapshot(m){
   if(!NET)return;
@@ -2696,7 +2789,7 @@ function netGuestTick(dt){
   if(state.mode==='fight'&&!state.enemy.dead){
     state.enemy.slashT+=dt;
     state.enemy.trail.unshift({x:state.enemy.x-Math.cos(state.enemy.angle)*38,
-      y:state.enemy.y-Math.sin(state.enemy.angle)*38,t:0,mag:state.enemy.thrustMag,alt:state.enemy.altitude});
+      y:state.enemy.y-Math.sin(state.enemy.angle)*38,t:0,mag:state.enemy.thrustMag,alt:state.enemy.altitude+(state.enemy.stopLift||0)});
     if(state.enemy.trail.length>24)state.enemy.trail.pop();
     state.enemy.trail.forEach(q=>q.t+=dt);
   }
@@ -2772,6 +2865,7 @@ $('retryNetBtn').addEventListener('click',()=>{sUi();netRetry()});
 
 /* test hooks (no gameplay effect) */
 window.__SHIKAKU__={state,input,startMatch,trySlash,deploySaber,checkThrust,updateCharge,launchDash,cancelCharge,
+  beginStopTurn,updateStopTurn,cancelStopTurn,controlShip,aiControl,angNorm,
   update,draw,resetShips,saberFlex,saberPointsAt,saberLengthFactor,checkBladeClash,explodeShip,endRound,
   CHARGE_TIME,BRAKE_ACCEL,setDifficulty:d=>difficulty=d,startSurvival,spawnSurvivalEnemy,currentDiff,survivalLevelFor,isCommander,isSuperHard,getGameMode:()=>gameMode,netConnect,netLeave,netRematch,netWaitNext,netGuestAction,getNet:()=>NET,netStartOnlineMatch,openOnlinePanel,closeOnlineToTitle,lobbyRoomStates,lobbyEnterRoom,netRetry,getLobby:()=>LOBBY};
 </script>
