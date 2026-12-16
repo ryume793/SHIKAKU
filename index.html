@@ -28,19 +28,19 @@ button{font:inherit;color:inherit}
 #toast.show{animation:toastPop .75s ease both}
 @keyframes toastPop{0%{opacity:0;transform:translate(-50%,-50%) scale(1.7)}18%{opacity:1;transform:translate(-50%,-50%) scale(1)}72%{opacity:1}100%{opacity:0;transform:translate(-50%,-58%) scale(.96)}}
 /* touch controls */
-#stickBase,#stickNub{position:fixed;z-index:6;border-radius:50%;pointer-events:none;opacity:0;transform:translate(-50%,-50%)}
-#stickBase{width:132px;height:132px;border:2px solid rgba(165,243,252,.55);background:radial-gradient(circle,transparent 0 34%,rgba(8,145,178,.16) 35% 68%,rgba(8,145,178,.05) 69%);box-shadow:0 0 24px rgba(34,211,238,.22) inset}
-#stickBase:before,#stickBase:after{content:"";position:absolute;background:rgba(165,243,252,.28)}
-#stickBase:before{left:50%;top:8px;bottom:8px;width:1px}
-#stickBase:after{top:50%;left:8px;right:8px;height:1px}
-#stickNub{width:56px;height:56px;border:2px solid #cffafe;background:radial-gradient(circle at 35% 30%,#ecfeff,#22d3ee 45%,#155e75);box-shadow:0 0 22px rgba(34,211,238,.75)}
-#stickBase.on,#stickNub.on{opacity:1}
-#aimLine{position:fixed;z-index:6;height:4px;border-radius:4px;background:linear-gradient(90deg,transparent,#fda4af,#fff);transform-origin:0 50%;pointer-events:none;opacity:0;filter:drop-shadow(0 0 7px #f43f5e)}
-#aimLine.on{opacity:.95}
-.touchBtn{position:fixed;z-index:8;border-radius:50%;border:2px solid rgba(255,255,255,.55);background:rgba(2,6,23,.48);backdrop-filter:blur(4px);font-weight:1000;box-shadow:0 0 20px rgba(0,0,0,.35);touch-action:none}
-.touchBtn:active{transform:scale(.93)}
-#slashBtn{right:calc(env(safe-area-inset-right,0px) + 22px);bottom:calc(env(safe-area-inset-bottom,0px) + 24px);width:92px;height:92px;font-size:42px;color:#fff;border-color:#fda4af;background:radial-gradient(circle at 35% 30%,rgba(255,255,255,.35),rgba(225,29,72,.48) 48%,rgba(76,5,25,.58));text-shadow:0 0 12px #fb7185}
-#brakeBtn{right:calc(env(safe-area-inset-right,0px) + 126px);bottom:calc(env(safe-area-inset-bottom,0px) + 18px);width:64px;height:64px;font-size:25px;color:#fef3c7;border-color:rgba(253,230,138,.75)}
+.stickBase,.stickNub{position:fixed;z-index:6;border-radius:50%;pointer-events:none;opacity:0;transform:translate(-50%,-50%)}
+.stickBase{width:132px;height:132px;border:2px solid rgba(165,243,252,.55);background:radial-gradient(circle,transparent 0 34%,rgba(8,145,178,.16) 35% 68%,rgba(8,145,178,.05) 69%);box-shadow:0 0 24px rgba(34,211,238,.22) inset}
+.stickBase:before,.stickBase:after{content:"";position:absolute;background:rgba(165,243,252,.28)}
+.stickBase:before{left:50%;top:8px;bottom:8px;width:1px}
+.stickBase:after{top:50%;left:8px;right:8px;height:1px}
+.stickNub{width:56px;height:56px;border:2px solid #cffafe;background:radial-gradient(circle at 35% 30%,#ecfeff,#22d3ee 45%,#155e75);box-shadow:0 0 22px rgba(34,211,238,.75)}
+.stickBase.on,.stickNub.on{opacity:1}
+#aimBase{border-color:rgba(253,164,175,.62);background:radial-gradient(circle,transparent 0 34%,rgba(225,29,72,.17) 35% 68%,rgba(225,29,72,.05) 69%);box-shadow:0 0 24px rgba(244,63,94,.24) inset}
+#aimBase:before,#aimBase:after{background:rgba(253,164,175,.3)}
+#aimNub{border-color:#ffe4e6;background:radial-gradient(circle at 35% 30%,#fff1f2,#fb7185 45%,#881337);box-shadow:0 0 22px rgba(244,63,94,.78)}
+#stickBase.braking{border-color:#fde68a;box-shadow:0 0 28px rgba(253,224,71,.55) inset,0 0 18px rgba(253,224,71,.35)}
+#brakeAssist{position:fixed;z-index:7;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 52px);transform:translateX(-50%);padding:5px 13px;border-radius:999px;border:1px solid rgba(253,230,138,.75);background:rgba(69,26,3,.72);color:#fef3c7;font-size:13px;font-weight:1000;letter-spacing:.12em;pointer-events:none;opacity:0;transition:opacity .12s}
+#brakeAssist.on{opacity:1}
 #boostMeter{position:fixed;z-index:6;left:calc(env(safe-area-inset-left,0px) + 18px);bottom:calc(env(safe-area-inset-bottom,0px) + 16px);width:150px;height:9px;border:1px solid rgba(165,243,252,.55);background:rgba(0,0,0,.5);transform:skewX(-18deg);pointer-events:none}
 #boostFill{height:100%;width:100%;background:linear-gradient(90deg,#0369a1,#22d3ee,#fff)}
 #guide{position:fixed;z-index:6;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 13px);transform:translateX(-50%);display:flex;gap:18px;align-items:center;padding:7px 14px;border-radius:999px;background:rgba(2,6,23,.55);border:1px solid rgba(255,255,255,.16);font-size:13px;font-weight:800;white-space:nowrap;pointer-events:none;transition:opacity .5s}
@@ -66,7 +66,7 @@ h1{margin:0;font-size:clamp(48px,11vw,96px);line-height:.9;font-style:italic;fon
 #resultTitle{font-size:clamp(46px,10vw,88px)}
 #rotate{position:fixed;z-index:20;inset:0;display:none;align-items:center;justify-content:center;text-align:center;background:rgba(2,6,23,.9);font-size:54px}
 #rotate small{display:block;font-size:16px;font-weight:900;letter-spacing:.2em;margin-top:8px}
-@media (max-width:760px){#guide{bottom:auto;top:calc(env(safe-area-inset-top,0px) + 58px);font-size:11px;gap:9px;padding:5px 10px}#slashBtn{width:78px;height:78px}#brakeBtn{right:calc(env(safe-area-inset-right,0px) + 108px);width:56px;height:56px}}
+@media (max-width:760px){#guide{bottom:auto;top:calc(env(safe-area-inset-top,0px) + 58px);font-size:11px;gap:9px;padding:5px 10px}.stickBase{width:116px;height:116px}.stickNub{width:50px;height:50px}}
 @media (orientation:portrait){#rotate{display:flex}}
 @media (max-height:430px){.panel{padding:8px 18px}.tag{display:none}.how{margin:6px 0}.meta{margin-top:6px;line-height:1.45}h1{font-size:clamp(42px,13vh,72px)}.bigBtn{padding:10px 34px}}
 @media (prefers-reduced-motion:reduce){#guide .arr{animation:none}#toast.show{animation-duration:.01s}}
@@ -76,24 +76,24 @@ h1{margin:0;font-size:clamp(48px,11vw,96px);line-height:.9;font-style:italic;fon
 <canvas id="game" aria-label="SHIKAKU game"></canvas>
 
 <div id="hud" class="hidden">
-  <div class="hpWrap"><div class="hpLabel">◆</div><div class="hpBar"><div id="playerHp" class="hpFill"></div></div></div>
+  <div class="hpWrap"><div class="hpLabel" id="playerHpLabel">◆◆◆</div><div class="hpBar"><div id="playerHp" class="hpFill"></div></div></div>
   <div id="score">0–0<div id="timer">99</div></div>
-  <div class="hpWrap enemy"><div class="hpLabel">◆</div><div class="hpBar"><div id="enemyHp" class="hpFill"></div></div></div>
+  <div class="hpWrap enemy"><div class="hpLabel" id="enemyHpLabel">◆◆◆</div><div class="hpBar"><div id="enemyHp" class="hpFill"></div></div></div>
   <button id="soundBtn" aria-label="sound on off">🔊</button>
 </div>
 <div id="toast"></div>
-<div id="stickBase"></div><div id="stickNub"></div><div id="aimLine"></div>
-<button id="brakeBtn" class="touchBtn hidden" aria-label="brake">◉</button>
-<button id="slashBtn" class="touchBtn hidden" aria-label="slash">⚔</button>
+<div id="stickBase" class="stickBase"></div><div id="stickNub" class="stickNub"></div>
+<div id="aimBase" class="stickBase"></div><div id="aimNub" class="stickNub"></div>
+<div id="brakeAssist">◎ 逆噴射</div>
 <div id="boostMeter" class="hidden"><div id="boostFill"></div></div>
-<div id="guide" class="hidden"><span>◉ <span class="arr">→</span> ブースト</span><span>↩ 逆噴射＝ブレーキ</span><span>⚔ スワイプ斬撃</span></div>
+<div id="guide" class="hidden"><span>◉ 左＝ブースト</span><span>◎ 中央＝逆噴射</span><span>⚔ 右＝刃向き→離して斬撃</span><span>➤ 直進串刺し＝一撃</span></div>
 
 <section id="title" class="overlay">
   <div class="panel">
     <h1>SHIKAKU</h1>
     <div class="sub">高機動宇宙戦闘兵器 SIKAKU</div>
-    <p class="tag">ブーストだけで、加速・方向転換・ブレーキ。機体の約3倍のビームサーベルで斬れ。</p>
-    <div class="how"><span>◉ 左ドラッグ＝噴射</span><span>↩ 逆向き＝ブレーキ</span><span>⚔ 右スワイプ＝斬撃</span></div>
+    <p class="tag">ブーストだけで、加速・方向転換・ブレーキ。直進の串刺しは一撃、回転斬りは3発。</p>
+    <div class="how"><span>◉ 左＝ブースト方向</span><span>◎ 中央戻し＝逆噴射</span><span>⚔ 右＝サーベル向き→離して回転斬り</span><span>➤ 直進＋刃先＝串刺し一撃</span></div>
     <div class="diff" id="diff">
       <button data-d="0">★</button><button data-d="1" class="sel">★★</button><button data-d="2">★★★</button>
     </div>
@@ -167,6 +167,7 @@ function noiseHit(dur=.18,vol=.18,freq=1800){
   const g=AC.createGain();g.gain.value=vol;s.connect(f);f.connect(g);g.connect(master);s.start();
 }
 const sSlash=()=>{noiseHit(.22,.13,900);tone(920,.2,'sawtooth',.035,180)};
+const sPierce=()=>{noiseHit(.3,.2,1400);tone(1560,.34,'sawtooth',.07,120);tone(78,.6,'sine',.24,34,.02)};
 const sClang=()=>{tone(1560,.28,'triangle',.16,1180);tone(2340,.18,'sine',.08,1700);noiseHit(.1,.1,3200)};
 const sHit=big=>{noiseHit(big?.42:.24,big?.3:.18,420);tone(big?92:130,.34,'triangle',.2,42);if(big)tone(58,.55,'sine',.22,30,.02)};
 const sUi=()=>tone(660,.09,'triangle',.08,880);
@@ -194,29 +195,31 @@ updateSoundBtn();
 /* ---------- game state ---------- */
 const ARENA=980,SHIP_R=37,SABER=272;
 const DIFF=[
- {name:'★',accel:760,turn:4.6,react:.42,slashCd:1.25,aimErr:.34,aggr:.45},
- {name:'★★',accel:900,turn:5.8,react:.28,slashCd:.92,aimErr:.2,aggr:.68},
- {name:'★★★',accel:1030,turn:7.2,react:.17,slashCd:.68,aimErr:.1,aggr:.92}
+ {name:'★',accel:800,turn:4.8,react:.36,slashCd:.92,aimErr:.30,aggr:.5},
+ {name:'★★',accel:950,turn:6.2,react:.22,slashCd:.68,aimErr:.16,aggr:.72},
+ {name:'★★★',accel:1080,turn:7.6,react:.14,slashCd:.52,aimErr:.08,aggr:.95}
 ];
 let difficulty=1;
 function makeShip(x,y,angle,color,glow,isPlayer){
-  return{x,y,vx:0,vy:0,angle,angVel:0,r:SHIP_R,hp:100,color,glow,isPlayer,
-    thrustX:0,thrustY:0,thrustMag:0,nozzle:0,slashT:9,slashDur:.24,slashDir:1,slashAim:angle,slashId:0,hitDone:false,
+  return{x,y,vx:0,vy:0,angle,angVel:0,r:SHIP_R,hp:3,maxHp:3,color,glow,isPlayer,
+    thrustX:0,thrustY:0,thrustMag:0,nozzle:0,slashT:9,slashDur:.26,slashDir:1,slashAim:angle,slashId:0,hitDone:false,
+    aimAngle:angle,aiming:false,pierceReady:false,pierceCd:0,pierceCharge:0,braking:false,
     cool:0,invuln:0,flash:0,trail:[],aiT:0,aiX:0,aiY:0,aiMode:'approach'};
 }
 const state={mode:'title',time:0,roundTime:99,wins:[0,0],shake:0,hitstop:0,slow:0,guideT:0,readyT:0,round:1,
- player:makeShip(-430,0,0,'#1887b9','#28c8ff',true),enemy:makeShip(430,0,Math.PI,'#be2a28','#ff2d28',false),
+ player:makeShip(-560,0,0,'#1887b9','#28c8ff',true),enemy:makeShip(560,0,Math.PI,'#be2a28','#ff2d28',false),
  particles:[],waves:[],floaters:[],cam:{x:0,y:0,zoom:1},collecting:null,portraitPaused:false};
 const stars=[];let seed=1234567;const rnd=()=>{seed=(seed*1664525+1013904223)>>>0;return seed/4294967296};
 for(let i=0;i<340;i++){const a=rnd()*TAU,r=Math.sqrt(rnd())*1500;stars.push({x:Math.cos(a)*r,y:Math.sin(a)*r,s:.6+rnd()*2.1,p:rnd()*TAU})}
 const dust=[];for(let i=0;i<90;i++){const a=rnd()*TAU,r=Math.sqrt(rnd())*ARENA;dust.push({x:Math.cos(a)*r,y:Math.sin(a)*r,s:1+rnd()*2.4})}
 
-const input={stickId:null,stickOx:0,stickOy:0,stickX:0,stickY:0,aimId:null,aimOx:0,aimOy:0,aimX:0,aimY:0,aimT:0,brake:false,brakeIds:new Set(),keys:{}};
+const input={stickId:null,stickOx:0,stickOy:0,stickX:0,stickY:0,stickWasOut:false,brakeAssist:false,
+ aimId:null,aimOx:0,aimOy:0,aimX:0,aimY:0,aimT:0,aimWasOut:false,queuedSlash:null,keys:{}};
 function toast(txt){const t=$('toast');t.textContent=txt;t.classList.remove('show');void t.offsetWidth;t.classList.add('show')}
-function showHud(on){['hud','slashBtn','brakeBtn','boostMeter'].forEach(id=>$(id).classList.toggle('hidden',!on));$('guide').classList.toggle('hidden',!on||state.guideT<=0);if(!on){hideStick();hideAim();input.brake=false;input.brakeIds.clear()}}
+function showHud(on){['hud','boostMeter'].forEach(id=>$(id).classList.toggle('hidden',!on));$('guide').classList.toggle('hidden',!on||state.guideT<=0);if(!on){hideStick();hideAim();input.brakeAssist=false;$('brakeAssist').classList.remove('on')}}
 function resetShips(){
-  state.player=makeShip(-430,0,0,'#1887b9','#28c8ff',true);
-  state.enemy=makeShip(430,0,Math.PI,'#be2a28','#ff2d28',false);
+  state.player=makeShip(-560,0,0,'#1887b9','#28c8ff',true);
+  state.enemy=makeShip(560,0,Math.PI,'#be2a28','#ff2d28',false);
   state.particles.length=0;state.waves.length=0;state.floaters.length=0;
   state.cam.x=0;state.cam.y=0;state.roundTime=99;updateHud();
 }
@@ -242,9 +245,12 @@ function endRound(winner,reason=''){
     state.mode='roundEnd';state.readyT=1.35;toast(winner===0?'WIN!':'LOSE');
   }
 }
+function hpPips(s){return '◆'.repeat(Math.max(0,s.hp))+'◇'.repeat(Math.max(0,s.maxHp-s.hp))}
 function updateHud(){
-  $('playerHp').style.width=clamp(state.player.hp,0,100)+'%';
-  $('enemyHp').style.width=clamp(state.enemy.hp,0,100)+'%';
+  $('playerHp').style.width=clamp(state.player.hp/state.player.maxHp*100,0,100)+'%';
+  $('enemyHp').style.width=clamp(state.enemy.hp/state.enemy.maxHp*100,0,100)+'%';
+  $('playerHpLabel').textContent=hpPips(state.player);
+  $('enemyHpLabel').textContent=hpPips(state.enemy);
   $('score').firstChild.textContent=state.wins[0]+'–'+state.wins[1];
   $('timer').textContent=Math.max(0,Math.ceil(state.roundTime));
 }
@@ -258,53 +264,76 @@ $('rematchBtn').addEventListener('click',()=>{sUi();startMatch()});
 $('titleBtn').addEventListener('click',()=>{state.mode='title';bgmStop();$('result').classList.add('hidden');$('title').classList.remove('hidden');showHud(false);resetShips()});
 $('copyBtn').addEventListener('click',async e=>{try{await navigator.clipboard.writeText('QAKRNR');e.currentTarget.textContent='コピー済み'}catch(err){}});
 document.addEventListener('contextmenu',e=>e.preventDefault());
-function clearInput(){input.stickId=input.aimId=null;input.brake=false;input.brakeIds.clear();input.keys={};hideStick();hideAim()}
+function clearInput(){input.stickId=input.aimId=null;input.brakeAssist=false;input.keys={};hideStick();hideAim();$('brakeAssist').classList.remove('on')}
 document.addEventListener('visibilitychange',()=>{if(document.hidden){bgmStop();clearInput()}else if(state.mode==='fight'||state.mode==='ready'){audioInit();bgmStart()}});
 addEventListener('blur',()=>{bgmStop();clearInput()});
 addEventListener('focus',()=>{if(state.mode==='fight'||state.mode==='ready'){audioInit();bgmStart()}});
 
-/* ---------- controls ---------- */
-function hideStick(){$('stickBase').classList.remove('on');$('stickNub').classList.remove('on');input.stickX=input.stickY=0}
-function hideAim(){$('aimLine').classList.remove('on')}
+/* ---------- controls: A twin floating sticks ---------- */
+function hideStick(){$('stickBase').classList.remove('on','braking');$('stickNub').classList.remove('on');input.stickX=input.stickY=0;input.stickWasOut=false;input.brakeAssist=false;$('brakeAssist').classList.remove('on')}
+function hideAim(){$('aimBase').classList.remove('on');$('aimNub').classList.remove('on');input.aimX=input.aimY=0;input.aimWasOut=false;state.player.aiming=false}
+function stickVector(dx,dy){
+  const max=58,m=Math.hypot(dx,dy);
+  if(m>max){dx*=max/m;dy*=max/m}
+  if(Math.hypot(dx,dy)<7)return{x:0,y:0,mag:0};
+  return{x:dx/max,y:dy/max,mag:Math.hypot(dx,dy)/max};
+}
 function setStickVisual(){
   const b=$('stickBase'),n=$('stickNub');
   const vx=clamp(input.stickOx,70,W-70),vy=clamp(input.stickOy,76,H-70);
   b.style.left=vx+'px';b.style.top=vy+'px';
-  n.style.left=(vx+input.stickX*48)+'px';n.style.top=(vy+input.stickY*48)+'px';
+  n.style.left=clamp(input.stickOx+input.stickX*48,28,W-28)+'px';n.style.top=clamp(input.stickOy+input.stickY*48,28,H-28)+'px';
+  b.classList.add('on');n.classList.add('on');
+  b.classList.toggle('braking',input.brakeAssist);
+  $('brakeAssist').classList.toggle('on',input.brakeAssist);
+}
+function setAimVisual(){
+  const b=$('aimBase'),n=$('aimNub');
+  const vx=clamp(input.aimOx,70,W-70),vy=clamp(input.aimOy,76,H-70);
+  b.style.left=vx+'px';b.style.top=vy+'px';
+  n.style.left=clamp(input.aimOx+input.aimX*48,28,W-28)+'px';n.style.top=clamp(input.aimOy+input.aimY*48,28,H-28)+'px';
   b.classList.add('on');n.classList.add('on');
 }
 canvas.addEventListener('pointerdown',e=>{
   audioInit();if(state.mode!=='fight'&&state.mode!=='ready')return;
   try{canvas.setPointerCapture&&canvas.setPointerCapture(e.pointerId)}catch(err){}
-  if(e.clientX<W*.46&&input.stickId===null){
+  if(e.clientX<W*.5&&input.stickId===null){
     input.stickId=e.pointerId;input.stickOx=e.clientX;input.stickOy=e.clientY;
-    input.stickX=input.stickY=0;setStickVisual();
-  }else if(e.clientX>=W*.46&&input.aimId===null){
+    input.stickX=input.stickY=0;input.stickWasOut=false;input.brakeAssist=false;setStickVisual();
+  }else if(e.clientX>=W*.5&&input.aimId===null){
     input.aimId=e.pointerId;input.aimOx=e.clientX;input.aimOy=e.clientY;input.aimX=input.aimY=0;input.aimT=performance.now();
+    state.player.aiming=false;input.aimWasOut=false;setAimVisual();
   }
 });
 canvas.addEventListener('pointermove',e=>{
   if(e.pointerId===input.stickId){
-    let dx=e.clientX-input.stickOx,dy=e.clientY-input.stickOy;const m=Math.hypot(dx,dy),max=58;
-    if(m>max){dx*=max/m;dy*=max/m}
-    const dead=6;if(Math.hypot(dx,dy)<dead){input.stickX=input.stickY=0}
-    else{input.stickX=dx/max;input.stickY=dy/max}
+    const v=stickVector(e.clientX-input.stickOx,e.clientY-input.stickOy);
+    input.stickX=v.x;input.stickY=v.y;
+    if(v.mag>.45){input.stickWasOut=true;input.brakeAssist=false}
+    else if(input.stickWasOut&&v.mag<.12)input.brakeAssist=true; // returned to centre: reverse-thrust brake assist
+    else if(v.mag>=.12)input.brakeAssist=false;
     setStickVisual();
   }
   if(e.pointerId===input.aimId){
-    input.aimX=e.clientX-input.aimOx;input.aimY=e.clientY-input.aimOy;
-    const m=Math.hypot(input.aimX,input.aimY),line=$('aimLine');
-    if(m>14){line.style.left=input.aimOx+'px';line.style.top=input.aimOy+'px';line.style.width=Math.min(m,150)+'px';
-      line.style.transform=`rotate(${Math.atan2(input.aimY,input.aimX)}rad)`;line.classList.add('on')}
+    const v=stickVector(e.clientX-input.aimOx,e.clientY-input.aimOy);
+    input.aimX=v.x;input.aimY=v.y;
+    if(v.mag>.18){
+      state.player.aiming=true;input.aimWasOut=true;
+      state.player.aimAngle=Math.atan2(v.y,v.x);
+    }else state.player.aiming=false;
+    setAimVisual();
   }
 });
 function pointerEnd(e){
   if(e.pointerId===input.stickId){input.stickId=null;hideStick()}
   if(e.pointerId===input.aimId){
-    const dx=e.clientX-input.aimOx,dy=e.clientY-input.aimOy,m=Math.hypot(dx,dy);
     if(state.mode==='fight'){
-      if(m>24)trySlash(state.player,Math.atan2(dy,dx));
-      else trySlash(state.player,aimAngleForPlayer());
+      // release = rotating slash; returning to centre first cancels; plain tap = nose/enemy
+      const dx=e.clientX-input.aimOx,dy=e.clientY-input.aimOy;
+      if(state.player.aiming)queueSlash(state.player.aimAngle);
+      else if(input.aimWasOut){/* cancelled */}
+      else if(Math.hypot(dx,dy)>10)queueSlash(Math.atan2(dy,dx));
+      else queueSlash(aimAngleForPlayer());
     }
     input.aimId=null;hideAim();
   }
@@ -312,21 +341,21 @@ function pointerEnd(e){
 canvas.addEventListener('pointerup',pointerEnd);
 canvas.addEventListener('pointercancel',e=>{
   if(e.pointerId===input.stickId){input.stickId=null;hideStick()}
-  if(e.pointerId===input.aimId){input.aimId=null;hideAim()}
+  if(e.pointerId===input.aimId){input.aimId=null;hideAim()} // cancel never slashes
 });
+function queueSlash(aim){
+  if(trySlash(state.player,aim))return true;
+  input.queuedSlash={aim,t:.4};return false; // buffer through cooldown instead of dropping
+}
 function aimAngleForPlayer(){
   const p=state.player,e=state.enemy;
   if(dist(p,e)<430)return Math.atan2(e.y-p.y,e.x-p.x);
   return p.angle;
 }
-$('slashBtn').addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation();audioInit();if(state.mode==='fight')trySlash(state.player,aimAngleForPlayer())});
-$('brakeBtn').addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation();audioInit();input.brakeIds.add(e.pointerId);input.brake=true});
-const brakeRelease=e=>{if(input.brakeIds.delete(e.pointerId))input.brake=input.brakeIds.size>0};
-addEventListener('pointerup',brakeRelease);addEventListener('pointercancel',brakeRelease);
 addEventListener('keydown',e=>{
   input.keys[e.key.toLowerCase()]=true;
   if([' ','arrowup','arrowdown','arrowleft','arrowright'].includes(e.key.toLowerCase()))e.preventDefault();
-  if((e.key===' '||e.key.toLowerCase()==='j')&&state.mode==='fight'){audioInit();trySlash(state.player,aimAngleForPlayer())}
+  if((e.key===' '||e.key.toLowerCase()==='j')&&state.mode==='fight'){audioInit();queueSlash(aimAngleForPlayer())}
   if(e.key==='Enter'&&state.mode==='title')startMatch();
 });
 addEventListener('keyup',e=>input.keys[e.key.toLowerCase()]=false);
@@ -336,28 +365,47 @@ function keyboardThrust(){
   const m=Math.hypot(x,y);return m?{x:x/m,y:y/m}:{x:0,y:0};
 }
 
-/* ---------- combat ---------- */
-function saberSegment(s){
-  const a=saberAngle(s),hx=s.x+Math.cos(s.angle)*42,hy=s.y+Math.sin(s.angle)*42;
-  return{x1:hx,y1:hy,x2:hx+Math.cos(a)*SABER,y2:hy+Math.sin(a)*SABER,a};
-}
+/* ---------- combat ----------
+   Rotating slash = 1 damage (3 hits to destroy, HP 3).
+   Straight charge + saber tip = pierce, one-hit destroy. Same for CPU. */
+const PIERCE_SPEED=560,PIERCE_CHARGE_SPEED=500,PIERCE_CHARGE_TIME=.45,PIERCE_ALIGN=.18,PIERCE_TIP_T=.78;
+function saberOrigin(s){return{x:s.x+Math.cos(s.angle)*42,y:s.y+Math.sin(s.angle)*42}}
 function saberAngleAt(s,slashT){
   if(slashT<s.slashDur){
     const t=clamp(slashT/s.slashDur,0,1),e=1-Math.pow(1-t,2.2);
     return s.slashAim+s.slashDir*lerp(-1.45,1.45,e);
   }
+  if(s.isPlayer&&s.aiming)return s.aimAngle;
   return s.angle+Math.sin(state.time*2.2+(s.isPlayer?0:2))*.035;
 }
 function saberAngle(s){return saberAngleAt(s,s.slashT)}
-function saberSegmentAt(s,slashT){
-  const a=saberAngleAt(s,slashT),hx=s.x+Math.cos(s.angle)*42,hy=s.y+Math.sin(s.angle)*42;
-  return{x1:hx,y1:hy,x2:hx+Math.cos(a)*SABER,y2:hy+Math.sin(a)*SABER,a};
+function saberFlex(s,slashT){
+  if(slashT>=s.slashDur)return 0;
+  const t=clamp(slashT/s.slashDur,0,1);
+  return Math.sin(t*Math.PI)*46; // visible bend, trailing behind the rotation
 }
+function saberPointsAt(s,slashT){
+  const a=saberAngleAt(s,slashT),o=saberOrigin(s),flex=saberFlex(s,slashT);
+  const tip={x:o.x+Math.cos(a)*SABER,y:o.y+Math.sin(a)*SABER};
+  // quadratic bend: control point pushed opposite the swing direction
+  const px=Math.cos(a+Math.PI/2),py=Math.sin(a+Math.PI/2),bend=-s.slashDir*flex;
+  const cx=o.x+Math.cos(a)*SABER*.52+px*bend,cy=o.y+Math.sin(a)*SABER*.52+py*bend;
+  const pts=[];
+  for(let i=0;i<=8;i++){
+    const t=i/8,u=1-t;
+    pts.push({x:u*u*o.x+2*u*t*cx+t*t*tip.x,y:u*u*o.y+2*u*t*cy+t*t*tip.y,t});
+  }
+  return pts;
+}
+function saberSegmentAt(s,slashT){
+  const pts=saberPointsAt(s,slashT),a=saberAngleAt(s,slashT);
+  return{x1:pts[0].x,y1:pts[0].y,x2:pts[8].x,y2:pts[8].y,a,pts};
+}
+function saberSegment(s){return saberSegmentAt(s,s.slashT)}
 function trySlash(s,aim){
   if(s.cool>0||s.slashT<s.slashDur||state.mode!=='fight')return false;
-  s.slashAim=aim;s.slashDir*=-1;s.slashT=0;s.hitDone=false;s.slashId++;
+  s.slashAim=aim;s.slashDir*=-1;s.slashT=0;s.hitDone=false;s.slashId++;s.aiming=false;
   s.cool=s.isPlayer?.52:DIFF[difficulty].slashCd;
-  // a small boost lunge makes the cut feel connected to the ship
   s.vx+=Math.cos(aim)*(s.isPlayer?34:30);s.vy+=Math.sin(aim)*(s.isPlayer?34:30);
   if(s.isPlayer)sSlash();else tone(620,.16,'sawtooth',.025,150);
   return true;
@@ -381,59 +429,135 @@ function explode(s,scale=1){
   sparks(s.x,s.y,Math.round(70*scale),'#fff7ed',520);sparks(s.x,s.y,Math.round(55*scale),s.glow,430);
   state.waves.push({x:s.x,y:s.y,r:20,vr:620,t:0,life:.65,color:s.glow,width:7});
 }
-function damage(target,amount,fromX,fromY,label){
+function damage(target,amount,fromX,fromY,label,kind='slash'){
   if(target.invuln>0||state.mode!=='fight')return false;
-  if(state.collecting){state.collecting.push({target,amount,fromX,fromY,label});return true}
-  return applyDamage(target,amount,fromX,fromY,label);
+  if(state.collecting){state.collecting.push({target,amount,fromX,fromY,label,kind});return true}
+  return applyDamage(target,amount,fromX,fromY,label,kind);
 }
-function applyDamage(target,amount,fromX,fromY,label){
-  target.hp=Math.max(0,target.hp-amount);target.flash=.16;target.invuln=.28;
-  const a=Math.atan2(target.y-fromY,target.x-fromX);
-  target.vx+=Math.cos(a)*(210+amount*7);target.vy+=Math.sin(a)*(210+amount*7);
-  target.angVel+=(Math.random()<.5?-1:1)*(1.2+amount*.035);
-  sparks(target.x,target.y,amount>18?46:30,'#fef08a',460);sparks(target.x,target.y,22,target.glow,360);
-  state.waves.push({x:target.x,y:target.y,r:24,vr:430,t:0,life:.42,color:'#fde68a',width:5});
-  state.floaters.push({x:target.x,y:target.y-58,text:label||('-'+Math.round(amount)),t:0,life:.8,color:target.isPlayer?'#fda4af':'#a5f3fc'});
-  state.shake=reduced?1:Math.min(15,5+amount*.45);state.hitstop=amount>19?.075:.04;sHit(amount>19);updateHud();
+function applyDamage(target,amount,fromX,fromY,label,kind='slash'){
+  const pierce=kind==='pierce';
+  target.hp=Math.max(0,target.hp-amount);target.flash=.16;target.invuln=pierce?.6:.48;
+  const a=Math.atan2(target.y-fromY,target.x-fromX),knock=pierce?520:300;
+  target.vx+=Math.cos(a)*knock;target.vy+=Math.sin(a)*knock;
+  target.angVel+=(Math.random()<.5?-1:1)*(pierce?3.2:1.7);
+  sparks(target.x,target.y,pierce?70:38,'#fef08a',pierce?620:460);sparks(target.x,target.y,24,target.glow,380);
+  state.waves.push({x:target.x,y:target.y,r:24,vr:pierce?640:430,t:0,life:pierce?.6:.42,color:pierce?'#fff':'#fde68a',width:pierce?8:5});
+  const remain='◆'.repeat(Math.max(0,target.hp))+'◇'.repeat(Math.max(0,target.maxHp-target.hp));
+  state.floaters.push({x:target.x,y:target.y-62,text:label||(pierce?'串刺し！':'斬撃 -1'),t:0,life:pierce?1.15:.85,color:pierce?'#ffffff':(target.isPlayer?'#fda4af':'#a5f3fc'),big:pierce});
+  if(!pierce)state.floaters.push({x:target.x,y:target.y-30,text:remain,t:0,life:.85,color:'#e0f2fe'});
+  state.shake=reduced?1:(pierce?16:9);state.hitstop=pierce?.11:.045;
+  if(pierce){state.slow=Math.max(state.slow,.38);sPierce();toast('串刺し！')}else sHit(false);
+  updateHud();
   return true;
 }
 function flushDamage(){
   const q=state.collecting||[];state.collecting=null;
-  q.forEach(d=>applyDamage(d.target,d.amount,d.fromX,d.fromY,d.label));
+  q.forEach(d=>applyDamage(d.target,d.amount,d.fromX,d.fromY,d.label,d.kind));
   const pd=state.player.hp<=0,ed=state.enemy.hp<=0;
   if(pd&&ed)endRound(-1,'相打ち');
   else if(ed)endRound(0);else if(pd)endRound(1);
+}
+/* Pierce readiness: sustained straight charge, then tip contact.
+   Fast cruising alone is not enough: hold speed + alignment to charge. */
+function pierceInfo(attacker,defender){
+  const speed=Math.hypot(attacker.vx,attacker.vy);
+  const velAng=Math.atan2(attacker.vy,attacker.vx),blade=saberAngle(attacker);
+  const alignBlade=Math.abs(angNorm(velAng-blade));
+  const alignNose=Math.abs(angNorm(velAng-attacker.angle));
+  const closing=(attacker.vx-defender.vx)*Math.cos(blade)+(attacker.vy-defender.vy)*Math.sin(blade);
+  const charging=speed>=PIERCE_CHARGE_SPEED&&attacker.slashT>=attacker.slashDur&&attacker.pierceCd<=0&&
+    alignBlade<PIERCE_ALIGN&&alignNose<PIERCE_ALIGN+.06&&closing>320;
+  const ready=charging&&speed>=PIERCE_SPEED&&attacker.pierceCharge>=PIERCE_CHARGE_TIME;
+  return{ready,charging,speed,blade,alignBlade,alignNose,closing,charge:attacker.pierceCharge};
+}
+function updatePierceCharge(attacker,defender,dt){
+  const info=pierceInfo(attacker,defender);
+  if(info.charging)attacker.pierceCharge=Math.min(PIERCE_CHARGE_TIME,attacker.pierceCharge+dt);
+  else attacker.pierceCharge=Math.max(0,attacker.pierceCharge-dt*3.2);
+  attacker.pierceReady=pierceInfo(attacker,defender).ready&&defender.invuln<=0;
+  return attacker.pierceReady;
+}
+function checkPierce(attacker,defender){
+  if(!pierceInfo(attacker,defender).ready||defender.invuln>0||state.mode!=='fight')return false;
+  const seg=saberSegment(attacker),hit=segCircle(seg,defender,defender.r+8);
+  // tip must do the impaling: contact in the outer part of the blade
+  if(hit.d<defender.r+8&&hit.t>=PIERCE_TIP_T){
+    attacker.pierceCd=.8;attacker.pierceCharge=0;attacker.hitDone=true;
+    damage(defender,defender.maxHp,hit.x,hit.y,'串刺し！一撃','pierce');
+    return true;
+  }
+  return false;
 }
 function checkSaber(attacker,defender,dt){
   if(attacker.slashT>=attacker.slashDur||attacker.hitDone||defender.invuln>0)return;
   const steps=10,t0=Math.max(0,attacker.slashT-dt);
   for(let i=0;i<=steps;i++){
-    const seg=saberSegmentAt(attacker,lerp(t0,attacker.slashT,i/steps));
-    const hit=segCircle(seg,defender,defender.r+7);
-    if(hit.d<defender.r+7){
-      attacker.hitDone=true;
-      const rel=Math.hypot(attacker.vx-defender.vx,attacker.vy-defender.vy);
-      const amount=clamp(11+hit.t*8+rel*.018,12,27);
-      damage(defender,amount,hit.x,hit.y,amount>21?'CRITICAL!':'HIT!');
-      return;
+    const pts=saberPointsAt(attacker,lerp(t0,attacker.slashT,i/steps));
+    for(let j=0;j<pts.length-1;j++){
+      const seg={x1:pts[j].x,y1:pts[j].y,x2:pts[j+1].x,y2:pts[j+1].y};
+      const hit=segCircle(seg,defender,defender.r+7);
+      if(hit.d<defender.r+7){
+        attacker.hitDone=true;
+        damage(defender,1,hit.x,hit.y,'斬撃 -1','slash'); // rotating slash: exactly 1, three hits destroy
+        return;
+      }
     }
   }
 }
+function pointSegDist(px,py,seg){
+  const dx=seg.x2-seg.x1,dy=seg.y2-seg.y1,l2=dx*dx+dy*dy||1;
+  const t=clamp(((px-seg.x1)*dx+(py-seg.y1)*dy)/l2,0,1);
+  const x=seg.x1+dx*t,y=seg.y1+dy*t;return{d:Math.hypot(px-x,py-y),x,y};
+}
+/* Closest approach between two blade polylines (bent saber included).
+   Parallel / head-on blades count: distance, not only crossing. */
+function bladeContact(ptsA,ptsB,maxDist){
+  let best=null;
+  for(let i=0;i<ptsA.length-1;i++)for(let j=0;j<ptsB.length-1;j++){
+    const a={x1:ptsA[i].x,y1:ptsA[i].y,x2:ptsA[i+1].x,y2:ptsA[i+1].y};
+    const b={x1:ptsB[j].x,y1:ptsB[j].y,x2:ptsB[j+1].x,y2:ptsB[j+1].y};
+    const cross=segSeg(a,b);
+    if(cross)return cross;
+    const cand=[pointSegDist(a.x1,a.y1,b),pointSegDist(a.x2,a.y2,b),
+                pointSegDist(b.x1,b.y1,a),pointSegDist(b.x2,b.y2,a)];
+    for(const c of cand)if(!best||c.d<best.d)best=c;
+  }
+  return best&&best.d<=maxDist?{x:best.x,y:best.y}:null;
+}
+function clangAt(hit,p,e){
+  sClang();sparks(hit.x,hit.y,54,'#ffffff',520);
+  state.waves.push({x:hit.x,y:hit.y,r:12,vr:560,t:0,life:.45,color:'#fff',width:6});
+  [p,e].forEach(s=>{const a=Math.atan2(s.y-hit.y,s.x-hit.x);s.vx+=Math.cos(a)*300;s.vy+=Math.sin(a)*300;s.angVel+=(s.isPlayer?-2.4:2.4)});
+  state.floaters.push({x:hit.x,y:hit.y-46,text:'CLANG!',t:0,life:.75,color:'#fff'});
+  state.shake=reduced?1:9;state.hitstop=.06;
+}
 function checkParry(){
-  const p=state.player,e=state.enemy;
-  if(p.slashT<p.slashDur&&e.slashT<e.slashDur&&!p.hitDone&&!e.hitDone){
+  const p=state.player,e=state.enemy,dt=state.lastDt||1/60;
+  const pSlash=p.slashT<p.slashDur,eSlash=e.slashT<e.slashDur;
+  if(pSlash&&eSlash&&!p.hitDone&&!e.hitDone){
     let hit=null;const steps=10;
     for(let i=0;i<=steps&&!hit;i++){
       const tt=i/steps;
-      hit=segSeg(saberSegmentAt(p,lerp(Math.max(0,p.slashT-state.lastDt),p.slashT,tt)),
-                 saberSegmentAt(e,lerp(Math.max(0,e.slashT-state.lastDt),e.slashT,tt)));
+      hit=bladeContact(
+        saberPointsAt(p,lerp(Math.max(0,p.slashT-dt),p.slashT,tt)),
+        saberPointsAt(e,lerp(Math.max(0,e.slashT-dt),e.slashT,tt)),18);
     }
-    if(hit){
-      p.hitDone=e.hitDone=true;sClang();sparks(hit.x,hit.y,54,'#ffffff',520);
-      state.waves.push({x:hit.x,y:hit.y,r:12,vr:560,t:0,life:.45,color:'#fff',width:6});
-      [p,e].forEach(s=>{const a=Math.atan2(s.y-hit.y,s.x-hit.x);s.vx+=Math.cos(a)*300;s.vy+=Math.sin(a)*300;s.angVel+=(s.isPlayer?-2.4:2.4)});
-      state.floaters.push({x:hit.x,y:hit.y-46,text:'CLANG!',t:0,life:.75,color:'#fff'});
-      state.shake=reduced?1:9;state.hitstop=.06;
+    if(hit){p.hitDone=e.hitDone=true;clangAt(hit,p,e);return}
+  }
+  // a rotating blade can parry a straight pierce charge, head-on included
+  const pairs=[[p,e],[e,p]];
+  for(const [charger,defender] of pairs){
+    if(defender.slashT<defender.slashDur&&!defender.hitDone&&pierceInfo(charger,defender).charging){
+      let hit=null;const steps=10;
+      for(let i=0;i<=steps&&!hit;i++){
+        const tt=i/steps;
+        hit=bladeContact(saberPointsAt(charger,charger.slashT),
+          saberPointsAt(defender,lerp(Math.max(0,defender.slashT-dt),defender.slashT,tt)),20);
+      }
+      if(hit){
+        defender.hitDone=true;charger.pierceCd=.9;charger.pierceCharge=0;charger.pierceReady=false;
+        clangAt(hit,p,e);return;
+      }
     }
   }
 }
@@ -463,7 +587,7 @@ function integrate(s,dt){
     const vn=s.vx*nx+s.vy*ny;
     if(vn>0){s.vx-=1.72*vn*nx;s.vy-=1.72*vn*ny;sparks(s.x,s.y,16,'#bae6fd',260);tone(180,.12,'triangle',.05,90)}
   }
-  s.cool=Math.max(0,s.cool-dt);s.invuln=Math.max(0,s.invuln-dt);s.flash=Math.max(0,s.flash-dt);
+  s.cool=Math.max(0,s.cool-dt);s.invuln=Math.max(0,s.invuln-dt);s.flash=Math.max(0,s.flash-dt);s.pierceCd=Math.max(0,s.pierceCd-dt);
   s.slashT+=dt;
   s.trail.unshift({x:s.x-Math.cos(s.angle)*38,y:s.y-Math.sin(s.angle)*38,t:0,mag:s.thrustMag});
   if(s.trail.length>24)s.trail.pop();
@@ -473,25 +597,47 @@ function aiControl(dt){
   const e=state.enemy,p=state.player,D=DIFF[difficulty];
   e.aiT-=dt;
   const dx=p.x-e.x,dy=p.y-e.y,d=Math.hypot(dx,dy)||1,ux=dx/d,uy=dy/d;
+  // immediate sidestep against a charging pierce (do not wait for next think tick)
+  const pInfo=pierceInfo(p,e);
+  if((pInfo.ready||pInfo.charge>.1)&&d<640){
+    const pm=Math.hypot(p.vx,p.vy)||1;
+    const cross=(p.vx*(e.y-p.y)-p.vy*(e.x-p.x))/pm; // signed offset from charge line
+    const side=cross>=0?1:-1;
+    e.aiMode='evade';e.aiT=Math.max(e.aiT,.12);
+    e.aiX=-p.vy/pm*side-ux*.15;e.aiY=p.vx/pm*side-uy*.15;
+    const m=Math.hypot(e.aiX,e.aiY)||1;e.aiX/=m;e.aiY/=m;
+    // parry slash when the charge is close and blade can reach
+    if(pInfo.ready&&d<460&&e.cool<=0&&e.slashT>=e.slashDur&&Math.random()<[.35,.65,.9][difficulty])
+      trySlash(e,Math.atan2(dy,dx));
+  }
   if(e.aiT<=0){
     e.aiT=D.react*(0.75+Math.random()*.5);
     const playerSlashing=p.slashT<p.slashDur;
-    if(playerSlashing&&d<330)e.aiMode='evade';
+    const playerInfo=pierceInfo(p,e),playerPiercing=playerInfo.ready||playerInfo.charge>.12;
+    if((playerSlashing&&d<330)||(playerPiercing&&d<520))e.aiMode='evade';
+    else if(d>430&&Math.random()<[.18,.45,.75][difficulty])e.aiMode='pierce'; // straight charge for a one-hit thrust
     else if(d>390)e.aiMode='approach';
     else if(d<175)e.aiMode=Math.random()<D.aggr?'attack':'orbit';
     else e.aiMode=Math.random()<.62?'attack':'orbit';
     const side=Math.random()<.5?-1:1;
     if(e.aiMode==='approach'){e.aiX=ux;e.aiY=uy}
-    else if(e.aiMode==='evade'){e.aiX=-ux-side*uy*.75;e.aiY=-uy+side*ux*.75}
+    else if(e.aiMode==='pierce'){
+      const lead=.22,tx=p.x+p.vx*lead-e.x,ty=p.y+p.vy*lead-e.y,m=Math.hypot(tx,ty)||1;
+      e.aiX=tx/m;e.aiY=ty/m; // dead straight: nose, blade and velocity line up
+    }
+    else if(e.aiMode==='evade'){ // sidestep across the charge line, not just back away
+      const pvx=p.vx,pvy=p.vy,pm=Math.hypot(pvx,pvy)||1;
+      e.aiX=-pvy/pm*side-ux*.25;e.aiY=pvx/pm*side-uy*.25;
+    }
     else if(e.aiMode==='orbit'){e.aiX=-uy*side+ux*(d>285?.45:-.25);e.aiY=ux*side+uy*(d>285?.45:-.25)}
-    else{ // attack run: lead the player, then cut across
+    else{ // attack run: lead the player, then cut across for a rotating slash
       const lead=.34,tx=p.x+p.vx*lead-e.x,ty=p.y+p.vy*lead-e.y,m=Math.hypot(tx,ty)||1;
       e.aiX=tx/m-side*uy*.22;e.aiY=ty/m+side*ux*.22;
     }
     const m=Math.hypot(e.aiX,e.aiY)||1;e.aiX/=m;e.aiY/=m;
   }
   // velocity steering: boost is used to gain, turn and brake, never teleport-turn
-  const desiredSpeed=e.aiMode==='evade'?560:e.aiMode==='attack'?520:390;
+  const desiredSpeed=e.aiMode==='evade'?630:e.aiMode==='pierce'?[500,590,640][difficulty]:e.aiMode==='attack'?500:390;
   let tx=e.aiX*desiredSpeed-e.vx,ty=e.aiY*desiredSpeed-e.vy;
   const m=Math.hypot(tx,ty)||1;tx/=m;ty/=m;
   const strength=clamp(m/430,.22,1)*(e.aiMode==='orbit'?.78:1);
@@ -502,8 +648,9 @@ function aiControl(dt){
     e.angVel+=clamp(diff*13,-D.turn*2.6,D.turn*2.6)*dt;
   }
   const facing=Math.abs(angNorm(Math.atan2(dy,dx)-e.angle));
-  if(d<320&&facing<.7&&e.cool<=0&&e.aiMode!=='evade'){
-    e.slashDelay=(e.slashDelay==null?[.3,.17,.08][difficulty]:e.slashDelay)-dt;
+  const cpuPiercing=pierceInfo(e,p).ready;
+  if(d<345&&facing<.85&&e.cool<=0&&e.aiMode!=='evade'&&!cpuPiercing&&!(e.aiMode==='pierce'&&d>190)){
+    e.slashDelay=(e.slashDelay==null?[.24,.12,.05][difficulty]:e.slashDelay)-dt;
     if(e.slashDelay<=0){trySlash(e,Math.atan2(dy,dx)+(Math.random()-.5)*D.aimErr);e.slashDelay=null}
   }else e.slashDelay=null;
 }
@@ -519,7 +666,7 @@ function shipCollision(dt){
       p.angVel-=imp*.004;e.angVel+=imp*.004;
       const mx=(p.x+e.x)/2,my=(p.y+e.y)/2;sparks(mx,my,26,'#e0f2fe',380);sClang();
       state.shake=reduced?1:Math.min(12,4+Math.abs(vn)*.018);
-      if(Math.abs(vn)>430){damage(p,5,e.x,e.y,'CRASH');damage(e,5,p.x,p.y,'CRASH')}
+      if(Math.abs(vn)>430)state.floaters.push({x:mx,y:my-42,text:'CRASH',t:0,life:.6,color:'#e0f2fe'}); // hull crash: knockback only, HP is saber-only
     }
   }
 }
@@ -551,18 +698,29 @@ function update(dt){
     const kb=keyboardThrust();
     let tx=input.stickX+kb.x,ty=input.stickY+kb.y;
     const p=state.player;
-    if(input.brake||input.keys.shift){
+    p.braking=!!(input.brakeAssist||input.keys.shift);
+    if(input.queuedSlash){
+      input.queuedSlash.t-=dt;
+      if(trySlash(p,input.queuedSlash.aim)||input.queuedSlash.t<=0)input.queuedSlash=null;
+    }
+    if(p.braking){
+      // centre-return reverse thrust: boosters fire against velocity, facing kept
       const sp=Math.hypot(p.vx,p.vy);
-      if(sp<20){p.vx=0;p.vy=0;tx=ty=0;applyThrust(p,0,0,dt,1320,7.6,true)}
-      else{const mag=clamp(sp/(1320*dt),0,1);applyThrust(p,-p.vx/sp*mag,-p.vy/sp*mag,dt,1320,7.6,true)}
+      if(sp<24){p.vx*=.6;p.vy*=.6;applyThrust(p,0,0,dt,1320,7.6,true)}
+      else{const mag=clamp(sp/(1180*dt),.25,1);applyThrust(p,-p.vx/sp*mag,-p.vy/sp*mag,dt,1180,7.6,true)}
+      if(input.stickId!==null)setStickVisual();
     }else applyThrust(p,tx,ty,dt,1040,7.8);
-    if(input.aimId!==null&&Math.hypot(input.aimX,input.aimY)>18){
-      const desired=Math.atan2(input.aimY,input.aimX),diff=angNorm(desired-p.angle);
-      p.angVel+=clamp(diff*16,-22,22)*dt;
+    if(p.aiming){
+      // nose (and emitter) swings toward the held saber direction
+      const diff=angNorm(p.aimAngle-p.angle);
+      p.angVel+=clamp(diff*15,-20,20)*dt;
     }
     aiControl(dt);
     integrate(p,dt);integrate(state.enemy,dt);
-    state.collecting=[];shipCollision(dt);checkParry();checkSaber(p,state.enemy,dt);checkSaber(state.enemy,p,dt);flushDamage();
+    updatePierceCharge(p,state.enemy,dt);updatePierceCharge(state.enemy,p,dt);
+    state.collecting=[];shipCollision(dt);checkParry();
+    checkPierce(p,state.enemy);checkPierce(state.enemy,p);
+    checkSaber(p,state.enemy,dt);checkSaber(state.enemy,p,dt);flushDamage();
     if(state.roundTime<=0&&state.mode==='fight'){
       endRound(p.hp===state.enemy.hp?-1:(p.hp>state.enemy.hp?0:1),'TIME UP');
     }
@@ -604,9 +762,15 @@ function drawShip(s){
     ctx.fillStyle=g;poly([[0,-width],[-len*flick,0],[0,width]]);ctx.fill();ctx.restore();
   };
   const thrustLen=18+s.thrustMag*88;
-  flame(-31,-31,Math.PI+.48,thrustLen*.82,10); // upper-left booster
-  flame(-31,31,Math.PI-.48,thrustLen*.82,10);  // lower-left booster
-  flame(-43,-13,Math.PI,thrustLen,9);flame(-43,13,Math.PI,thrustLen,9);
+  if(s.braking){
+    // reverse thrust is visible at the front, not as rear acceleration flames
+    flame(30,-30,Math.PI-.48,thrustLen*.72,9);flame(30,30,Math.PI+.48,thrustLen*.72,9);
+    flame(42,-10,Math.PI,thrustLen*.55,7);flame(42,10,Math.PI,thrustLen*.55,7);
+  }else{
+    flame(-31,-31,.48,thrustLen*.82,10); // upper-left booster, flame trails rear-up
+    flame(-31,31,-.48,thrustLen*.82,10); // lower-left booster, flame trails rear-down
+    flame(-43,-13,0,thrustLen,9);flame(-43,13,0,thrustLen,9);
+  }
   // square hull, corner forward (diamond), clipped panel detail
   const hull=[[50,0],[8,-48],[-42,-34],[-50,0],[-42,34],[8,48]];
   ctx.shadowColor='rgba(0,0,0,.65)';ctx.shadowBlur=18;ctx.shadowOffsetY=7;
@@ -644,23 +808,88 @@ function drawShip(s){
   ctx.restore();
   drawSaber(s);
 }
+function strokeSaberPoints(pts,width){
+  ctx.beginPath();ctx.moveTo(pts[0].x,pts[0].y);
+  for(let i=1;i<pts.length;i++)ctx.lineTo(pts[i].x,pts[i].y);
+  ctx.lineWidth=width;ctx.stroke();
+}
 function drawSaber(s){
   const seg=saberSegment(s),active=s.slashT<s.slashDur;
-  ctx.save();ctx.lineCap='round';
-  // motion arc while slashing
+  ctx.save();ctx.lineCap='round';ctx.lineJoin='round';
   if(active){
     const t=s.slashT/s.slashDur;
-    ctx.globalAlpha=.20*(1-t);ctx.strokeStyle=s.glow;ctx.lineWidth=34;
-    ctx.beginPath();ctx.arc(seg.x1,seg.y1,SABER*.72,s.slashAim+s.slashDir*-1.45,seg.a,s.slashDir<0);ctx.stroke();ctx.globalAlpha=1;
+    // swept arc + bent-blade afterimages (flex trail)
+    ctx.globalAlpha=.18*(1-t);ctx.strokeStyle=s.glow;ctx.lineWidth=36;
+    ctx.beginPath();ctx.arc(seg.x1,seg.y1,SABER*.72,s.slashAim+s.slashDir*-1.45,seg.a,s.slashDir<0);ctx.stroke();
+    [.34,.18].forEach((back,k)=>{
+      const bt=Math.max(0,s.slashT-back*s.slashDur);
+      if(bt<=0)return;
+      ctx.globalAlpha=.20-k*.07;ctx.strokeStyle=s.glow;ctx.shadowColor=s.glow;ctx.shadowBlur=16;
+      strokeSaberPoints(saberPointsAt(s,bt),13-k*4);
+    });
+    ctx.globalAlpha=1;
   }
   const layers=active?[[25,.16],[15,.30],[8,.72],[3.6,1]]:[[17,.13],[9,.34],[4.5,.9],[2.2,1]];
   layers.forEach(([w,a],i)=>{
-    ctx.globalAlpha=a;ctx.strokeStyle=i===layers.length-1?'#ffffff':s.glow;ctx.lineWidth=w;
+    ctx.globalAlpha=a;ctx.strokeStyle=i===layers.length-1?'#ffffff':s.glow;
     ctx.shadowColor=s.glow;ctx.shadowBlur=active?24:14;
-    ctx.beginPath();ctx.moveTo(seg.x1,seg.y1);ctx.lineTo(seg.x2,seg.y2);ctx.stroke();
+    strokeSaberPoints(seg.pts,w); // curved polyline: the blade visibly flexes while rotating
   });
   ctx.globalAlpha=1;ctx.shadowBlur=0;
-  ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(seg.x2,seg.y2,active?5:3.4,0,TAU);ctx.fill();
+  ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(seg.x2,seg.y2,active||s.pierceReady?5.5:3.4,0,TAU);ctx.fill();
+  if(!s.pierceReady&&s.pierceCharge>0&&state.mode==='fight'){
+    ctx.strokeStyle=s.glow;ctx.lineWidth=3.5;ctx.globalAlpha=.9;
+    ctx.beginPath();ctx.arc(seg.x2,seg.y2,12,-Math.PI/2,-Math.PI/2+TAU*(s.pierceCharge/PIERCE_CHARGE_TIME));ctx.stroke();
+    ctx.globalAlpha=1;
+  }
+  if(s.pierceReady&&state.mode==='fight'){
+    // straight-charge tell: bright tip ring + speed streaks along the blade
+    const pulse=1+Math.sin(state.time*18)*.18;
+    ctx.strokeStyle='#fff';ctx.lineWidth=3;ctx.shadowColor=s.glow;ctx.shadowBlur=18;
+    ctx.beginPath();ctx.arc(seg.x2,seg.y2,13*pulse,0,TAU);ctx.stroke();ctx.shadowBlur=0;
+    ctx.strokeStyle=s.glow;ctx.lineWidth=3;ctx.globalAlpha=.75;
+    [-14,14].forEach(off=>{
+      const px=Math.cos(seg.a+Math.PI/2)*off,py=Math.sin(seg.a+Math.PI/2)*off;
+      ctx.beginPath();
+      ctx.moveTo(seg.x1+px-Math.cos(seg.a)*70,seg.y1+py-Math.sin(seg.a)*70);
+      ctx.lineTo(seg.x2+px,seg.y2+py);ctx.stroke();
+    });
+    ctx.globalAlpha=1;
+    ctx.font='1000 21px system-ui';ctx.textAlign='center';
+    ctx.lineWidth=5;ctx.strokeStyle='rgba(0,0,0,.65)';
+    ctx.strokeText('串刺し！',s.x,s.y-64);ctx.fillStyle='#fff';ctx.fillText('串刺し！',s.x,s.y-64);
+  }
+  ctx.restore();
+}
+/* B trajectory preview on the A right stick: exact sweep the release will make */
+function drawAimPreview(){
+  const s=state.player;
+  if(!s.aiming||state.mode!=='fight'||s.slashT<s.slashDur)return;
+  const o=saberOrigin(s),aim=s.aimAngle,dir=-s.slashDir; // trySlash flips direction
+  const a0=aim+dir*-1.45,a1=aim+dir*1.45;
+  ctx.save();ctx.lineCap='round';if(s.cool>0)ctx.globalAlpha=.35;
+  ctx.globalAlpha=.16;ctx.strokeStyle='#fb7185';ctx.lineWidth=42;
+  ctx.beginPath();ctx.arc(o.x,o.y,SABER*.72,a0,a1,dir<0);ctx.stroke();
+  // predicted sweep centre after travelling through the slash (moving preview)
+  const px=o.x+s.vx*s.slashDur,py=o.y+s.vy*s.slashDur;
+  if(Math.hypot(s.vx,s.vy)>160){
+    ctx.globalAlpha=.10;ctx.beginPath();ctx.arc(px,py,SABER*.72,a0,a1,dir<0);ctx.stroke();
+    ctx.globalAlpha=.55;ctx.strokeStyle='rgba(255,255,255,.7)';ctx.lineWidth=2;ctx.setLineDash([4,8]);
+    ctx.beginPath();ctx.arc(px,py,SABER,a0,a1,dir<0);ctx.stroke();ctx.setLineDash([]);
+  }
+  ctx.globalAlpha=.9;ctx.strokeStyle='rgba(255,255,255,.85)';ctx.lineWidth=2.5;ctx.setLineDash([10,9]);
+  ctx.beginPath();ctx.arc(o.x,o.y,SABER,a0,a1,dir<0);ctx.stroke();ctx.setLineDash([]);
+  [a0,aim,a1].forEach((a,i)=>{
+    ctx.globalAlpha=i===1?.95:.45;ctx.strokeStyle=i===1?'#fff':'#fda4af';ctx.lineWidth=i===1?5:3;
+    ctx.shadowColor='#f43f5e';ctx.shadowBlur=i===1?16:8;
+    ctx.beginPath();ctx.moveTo(o.x,o.y);ctx.lineTo(o.x+Math.cos(a)*SABER,o.y+Math.sin(a)*SABER);ctx.stroke();
+  });
+  // arrow head at sweep end
+  const ex=o.x+Math.cos(a1)*SABER,ey=o.y+Math.sin(a1)*SABER,tan=a1+dir*Math.PI/2;
+  ctx.globalAlpha=1;ctx.shadowBlur=0;ctx.fillStyle='#fff';
+  ctx.beginPath();ctx.moveTo(ex+Math.cos(tan)*22,ey+Math.sin(tan)*22);
+  ctx.lineTo(ex+Math.cos(tan+2.55)*17,ey+Math.sin(tan+2.55)*17);
+  ctx.lineTo(ex+Math.cos(tan-2.55)*17,ey+Math.sin(tan-2.55)*17);ctx.closePath();ctx.fill();
   ctx.restore();
 }
 function draw(){
@@ -696,10 +925,11 @@ function draw(){
   // enemy direction marker when off-screen-ish
   if(!(state.mode==='result'&&state.enemy.hp<=0))drawShip(state.enemy);
   if(!(state.mode==='result'&&state.player.hp<=0))drawShip(state.player);
+  drawAimPreview();
   state.waves.forEach(q=>{ctx.globalAlpha=1-q.t/q.life;ctx.strokeStyle=q.color;ctx.lineWidth=q.width*(1-q.t/q.life)+1;
     ctx.beginPath();ctx.arc(q.x,q.y,q.r,0,TAU);ctx.stroke()});ctx.globalAlpha=1;
   state.particles.forEach(q=>{ctx.globalAlpha=1-q.t/q.life;ctx.fillStyle=q.color;ctx.beginPath();ctx.arc(q.x,q.y,q.size,0,TAU);ctx.fill()});ctx.globalAlpha=1;
-  state.floaters.forEach(q=>{ctx.globalAlpha=1-q.t/q.life;ctx.font='1000 30px system-ui';ctx.textAlign='center';
+  state.floaters.forEach(q=>{ctx.globalAlpha=1-q.t/q.life;ctx.font='1000 '+(q.big?44:30)+'px system-ui';ctx.textAlign='center';
     ctx.lineWidth=5;ctx.strokeStyle='rgba(0,0,0,.65)';ctx.strokeText(q.text,q.x,q.y);ctx.fillStyle=q.color;ctx.fillText(q.text,q.x,q.y)});ctx.globalAlpha=1;
   ctx.restore();
   // speed lines at high velocity
@@ -720,7 +950,7 @@ function draw(){
     }
   }
   // low HP vignette
-  if(state.mode==='fight'&&state.player.hp<30){
+  if(state.mode==='fight'&&state.player.hp<=1){
     const g=ctx.createRadialGradient(W/2,H/2,H*.32,W/2,H/2,H*.78);
     g.addColorStop(0,'rgba(190,18,60,0)');g.addColorStop(1,`rgba(190,18,60,${.24+.12*Math.sin(state.time*7)})`);
     ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
@@ -748,7 +978,7 @@ requestAnimationFrame(frame);
 })();
 
 /* test hooks (no gameplay effect) */
-window.__SHIKAKU__={state,startMatch,trySlash,update,draw,resetShips,setDifficulty:d=>difficulty=d};
+window.__SHIKAKU__={state,input,startMatch,trySlash,update,draw,resetShips,pierceInfo,checkPierce,saberFlex,saberPointsAt,setDifficulty:d=>difficulty=d};
 </script>
 </body>
 </html>
