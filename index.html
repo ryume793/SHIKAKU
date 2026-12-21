@@ -174,6 +174,10 @@ h1{margin:0;font-size:clamp(48px,11vw,96px);line-height:.9;font-style:italic;fon
       <div class="onlineRow"><input id="onlineName" maxlength="8" placeholder="名前を入れてね" autocomplete="off"></div>
       <div id="roomGrid"></div>
       <div id="onlineStatus">名前を入れて、空き部屋か待機中の部屋をタップ</div>
+      <div class="onlineRow hidden" id="inviteRow">
+        <button id="shareInviteBtn" class="onlineBtn main" type="button">📤 招待を送る</button>
+        <button id="copyInviteBtn" class="onlineBtn" type="button">🔗 リンクをコピー</button>
+      </div>
       <div class="onlineRow">
         <button id="retryNetBtn" class="onlineBtn hidden" type="button">↻ つなぎ直す</button>
         <button id="leaveRoomBtn" class="onlineBtn" type="button">ロビーを閉じる</button>
@@ -3337,10 +3341,18 @@ function netPingShow(){
   el.textContent='📶 '+(NET.oppName?NET.oppName+' ':'')+ms+'ms';
   el.style.color=NET.rtt==null?'#bae6fd':NET.rtt<70?'#a7f3d0':NET.rtt<150?'#fde68a':'#fda4af';
 }
+function inviteShareUrl(){return location.origin+location.pathname+'?room='+NET.code+'&host='+encodeURIComponent(NET.myName||'')}
+function refreshInviteRow(){
+  const row=$('inviteRow');if(!row)return;
+  const show=!!(NET&&LOBBY&&LOBBY.status==='waiting');
+  row.classList.toggle('hidden',!show);
+  if(show)$('shareInviteBtn').textContent='📤 部屋'+NET.code+'の招待を送る';
+}
 function netRefreshPanel(){
   $('onlineName').disabled=!!NET;
   $('retryNetBtn').classList.toggle('hidden',!(NET&&NET.failed));
   $('leaveRoomBtn').textContent=NET?'退室してロビーへ':'ロビーを閉じる';
+  refreshInviteRow();
   renderRooms();
   netPingShow();
 }
@@ -3458,6 +3470,7 @@ function lobbySetStatus(status,room,oppName){
   if(!LOBBY)return;
   if(status==='waiting'&&LOBBY.status!=='waiting')LOBBY.waitingSince=Date.now();
   LOBBY.status=status;LOBBY.room=room||null;LOBBY.oppName=oppName||'';
+  if(typeof refreshInviteRow==='function')refreshInviteRow();
   lobbyTrack();renderRooms();
 }
 function lobbyDisconnect(){
@@ -4443,6 +4456,22 @@ $('leaveRoomBtn').addEventListener('click',()=>{
   else closeOnlinePanel();
 });
 $('retryNetBtn').addEventListener('click',()=>{sUi();netRetry()});
+let shareBusy=false;
+$('shareInviteBtn').addEventListener('click',()=>{
+  if(shareBusy||!NET||!LOBBY||LOBBY.status!=='waiting'||!/^[1-5]$/.test(String(NET.code||'')))return;
+  const data={title:'SHIKAKU',text:(NET.myName?NET.myName+'が':'')+'SHIKAKUの部屋'+NET.code+'で待っています。入ってきて3本勝負！',url:inviteShareUrl()};
+  if(navigator.share&&(!navigator.canShare||navigator.canShare(data))){
+    shareBusy=true;
+    navigator.share(data).then(()=>{shareBusy=false},e=>{shareBusy=false;if(!e||e.name!=='AbortError')$('copyInviteBtn').click()});
+  }else $('copyInviteBtn').click();
+});
+$('copyInviteBtn').addEventListener('click',async e=>{
+  if(!NET||!LOBBY||LOBBY.status!=='waiting')return;
+  const btn=e.currentTarget,orig=btn.textContent;
+  try{await navigator.clipboard.writeText(inviteShareUrl());btn.textContent='✅ コピーしました'}
+  catch(err){netStatus('招待リンク: '+inviteShareUrl())}
+  setTimeout(()=>{btn.textContent=orig},2000);
+});
 /* ?room=1..5 で開いたらロビーを出してその部屋を案内 */
 (function(){
   try{
@@ -4450,7 +4479,8 @@ $('retryNetBtn').addEventListener('click',()=>{sUi();netRetry()});
     const room=q.get('room');
     if(room&&/^[1-5]$/.test(room)){
       openOnlinePanel();
-      netStatus('部屋'+room+'が空いていたらタップして入ってね（名前を先に）');
+      const host=(q.get('host')||'').slice(0,8);
+      netStatus((host?host+'さんが部屋'+room+'で待っています。':'部屋'+room+'が空いていたら')+'タップして入ってね（名前を先に）');
     }
   }catch(e){}
 })();
